@@ -1,3 +1,5 @@
+min_version = "2026.11.14"
+
 [tools]
 "github:jdx/jactionlint" = "2.6.0" # the pre-push hook and local `mise x -- jactionlint`
 hk = "2.13.0" # runs jactionlint as a pre-push hook (hk.pkl); `mise x -- hk install --mise`
