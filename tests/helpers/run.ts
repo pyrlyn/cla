@@ -14,8 +14,9 @@ export function setInputs(overrides: Record<string, string> = {}): void {
   const values: Record<string, string> = {
     "github-token": "ghs_test",
     "cla-token": "ghs_cla",
-    org: "pyrlyn",
+    org: "",
     "members-pass": "true",
+    "collaborators-pass": "true",
     allowlist: "dependabot[bot],github-actions[bot],renovate[bot]",
     "signatures-repository": "pyrlyn/cla-signatures",
     "signatures-branch": "main",

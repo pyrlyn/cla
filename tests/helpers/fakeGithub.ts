@@ -44,6 +44,11 @@ export class FakeGithub {
   members = new Set<string>();
   /** Status code to force for every members lookup. */
   memberHttp: number | null = null;
+  /** Logins with access to pyrlyn/cox. */
+  collaborators = new Set<string>();
+  /** Status code to force for every collaborator lookup. */
+  collaboratorHttp: number | null = null;
+  collaboratorCalls = 0;
   file: { sha: string; text: string } | null = null;
   emptyRepo = false;
   contentsStatus: number | null = null;
@@ -153,6 +158,15 @@ export class FakeGithub {
         const login = decodeURIComponent(new URL(request.url).pathname.split("/").pop() ?? "");
         if (this.memberHttp) return HttpResponse.json({ message: "forbidden" }, { status: this.memberHttp });
         if (this.members.has(login)) return new HttpResponse(null, { status: 204 });
+        return HttpResponse.json({ message: "Not Found" }, { status: 404 });
+      }),
+      http.get(/\/repos\/pyrlyn\/cox\/collaborators\/[^/]+$/, ({ request }) => {
+        const login = decodeURIComponent(new URL(request.url).pathname.split("/").pop() ?? "");
+        this.collaboratorCalls += 1;
+        if (this.collaboratorHttp) {
+          return HttpResponse.json({ message: "forbidden" }, { status: this.collaboratorHttp });
+        }
+        if (this.collaborators.has(login)) return new HttpResponse(null, { status: 204 });
         return HttpResponse.json({ message: "Not Found" }, { status: 404 });
       }),
       http.get(/\/orgs\/pyrlyn\/public_members\/[^/]+$/, ({ request }) => {

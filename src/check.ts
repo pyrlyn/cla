@@ -6,7 +6,7 @@ import { classifyPeople, impersonatedOpener } from "./coverage.js";
 import { ClaCheckError } from "./errors.js";
 import type { Github } from "./github.js";
 import { githubClient } from "./github.js";
-import { membershipCache, type MemberState } from "./membership.js";
+import { accessCache, membershipCache, type AccessState, type MemberState } from "./membership.js";
 import { fetchPeople, type KnownUser } from "./people.js";
 import {
   MARKER,
@@ -27,6 +27,8 @@ export interface PullRef {
   headSha: string;
   opener: { login: string; id: number };
   repositoryId: number;
+  /** False when a user account owns the repository: there is no organization to be a member of. */
+  ownerIsOrganization: boolean;
 }
 
 interface Comment {
@@ -79,13 +81,26 @@ async function evaluate(config: Config, ref: PullRef, gh: Github, cla: Github): 
   const signatures =
     additions.length > 0 ? await appendSignatures(cla, config, additions) : current.signatures;
 
-  const memberOf = config.membersPass ? membershipCache(cla, config.org, "token") : null;
+  // Members of the organization that owns this repository pass, and so does
+  // anyone with access to the repository. Everyone else signs.
+  const org = config.org ?? (ref.ownerIsOrganization ? ref.owner : null);
+  const memberOf = config.membersPass && org ? membershipCache(cla, org, "token") : null;
+  const accessOf = config.collaboratorsPass ? accessCache(gh, ref.owner, ref.repo) : null;
   const membership = new Map<number, MemberState>();
-  if (memberOf) {
-    for (const person of people) {
-      if (person.kind !== "user") continue;
-      membership.set(person.id, await memberOf(person.login));
+  const access = new Map<number, AccessState>();
+  for (const person of people) {
+    if (person.kind !== "user") continue;
+    if (memberOf) {
+      const state = await memberOf(person.login);
+      membership.set(person.id, state);
+      if (state === "member") continue;
     }
+    if (!accessOf) continue;
+    if (!ref.ownerIsOrganization && person.login.toLowerCase() === ref.owner.toLowerCase()) {
+      access.set(person.id, "access");
+      continue;
+    }
+    access.set(person.id, await accessOf(person.login));
   }
   const ids = await resolveAllowlistIds(gh, config.allowlist);
   const rows = classifyPeople({
@@ -94,13 +109,17 @@ async function evaluate(config: Config, ref: PullRef, gh: Github, cla: Github): 
     minimumVersion: config.minimumVersion,
     membersPass: config.membersPass,
     membershipOf: (person) => membership.get(person.id),
+    collaboratorsPass: config.collaboratorsPass,
+    accessOf: (person) => access.get(person.id),
     allowlisted: (login, id) => isAllowlisted(login, id, config.allowlist, ids),
   });
   const opener = people.find((person): person is KnownUser => person.kind === "user" && person.roles.includes("opener"));
   const impersonation = impersonatedOpener({
     require: config.requireOpenerAsAuthor,
     people,
-    openerIsMember: opener ? membership.get(opener.id) === "member" : false,
+    openerIsInsider: opener
+      ? membership.get(opener.id) === "member" || access.get(opener.id) === "access"
+      : false,
   });
   return {
     version: config.claVersion,
@@ -108,7 +127,13 @@ async function evaluate(config: Config, ref: PullRef, gh: Github, cla: Github): 
     documentUrl: config.documentUrl,
     documentUrlRu: config.documentUrlRu,
     rows,
-    membershipUnverified: [...membership.values()].some((state) => state === "unverified"),
+    membershipUnverified: rows.some(
+      (row) =>
+        row.person.kind === "user" &&
+        row.reason.kind !== "member" &&
+        row.reason.kind !== "collaborator" &&
+        (membership.get(row.person.id) === "unverified" || access.get(row.person.id) === "unverified"),
+    ),
     ...(impersonation ? { impersonation } : {}),
   };
 }

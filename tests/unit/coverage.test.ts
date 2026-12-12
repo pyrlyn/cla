@@ -30,6 +30,8 @@ describe("classifyPeople", () => {
       minimumVersion: "1.0",
       membersPass: true,
       membershipOf: (person) => (person.id === 10 ? "member" : "not_member"),
+      collaboratorsPass: true,
+      accessOf: () => "no_access",
       allowlisted: (login) => login.endsWith("[bot]"),
     });
     expect(rows.map((row) => row.reason.kind)).toEqual(["member", "bot"]);
@@ -42,9 +44,25 @@ describe("classifyPeople", () => {
       minimumVersion: "2.0",
       membersPass: false,
       membershipOf: () => undefined,
+      collaboratorsPass: false,
+      accessOf: () => undefined,
       allowlisted: () => false,
     });
     expect(rows[0]?.reason).toEqual({ kind: "outdated", signedVersion: "1.0", signedAt: "2026-10-01T00:00:00Z" });
+  });
+
+  it("covers a person with repository access only when collaborators pass", () => {
+    const args = {
+      people: [alice],
+      signatures: [],
+      minimumVersion: "1.0",
+      membersPass: true,
+      membershipOf: () => "not_member" as const,
+      accessOf: () => "access" as const,
+      allowlisted: () => false,
+    };
+    expect(classifyPeople({ ...args, collaboratorsPass: true })[0]?.reason).toEqual({ kind: "collaborator" });
+    expect(classifyPeople({ ...args, collaboratorsPass: false })[0]?.reason).toEqual({ kind: "missing" });
   });
 });
 
@@ -52,14 +70,14 @@ describe("impersonatedOpener", () => {
   it("fails an outsider opener who did not author a commit", () => {
     const opener: Person = { kind: "user", login: "mallory", id: 9, roles: ["opener"] };
     expect(
-      impersonatedOpener({ require: true, people: [opener, bot], openerIsMember: false }),
+      impersonatedOpener({ require: true, people: [opener, bot], openerIsInsider: false }),
     ).toBe("mallory");
   });
 
   it("allows a member and a co-author", () => {
     const opener: Person = { kind: "user", login: "mallory", id: 9, roles: ["opener"] };
-    expect(impersonatedOpener({ require: true, people: [opener], openerIsMember: true })).toBeUndefined();
+    expect(impersonatedOpener({ require: true, people: [opener], openerIsInsider: true })).toBeUndefined();
     const coauthor: Person = { kind: "user", login: "mallory", id: 9, roles: ["opener", "coauthor"] };
-    expect(impersonatedOpener({ require: true, people: [coauthor], openerIsMember: false })).toBeUndefined();
+    expect(impersonatedOpener({ require: true, people: [coauthor], openerIsInsider: false })).toBeUndefined();
   });
 });

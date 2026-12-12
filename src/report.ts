@@ -17,7 +17,11 @@ export interface ReportModel {
 export function isCovered(model: ReportModel): boolean {
   if (model.error || model.impersonation) return false;
   return model.rows.every(
-    (row) => row.reason.kind === "member" || row.reason.kind === "bot" || row.reason.kind === "signed",
+    (row) =>
+      row.reason.kind === "member" ||
+      row.reason.kind === "collaborator" ||
+      row.reason.kind === "bot" ||
+      row.reason.kind === "signed",
   );
 }
 
@@ -60,16 +64,19 @@ export function renderStatus(model: ReportModel): { state: "success" | "failure"
     return { state: "failure", description: missingDescription(model.version, missingLogins(model)) };
   }
   let member = 0;
+  let collaborator = 0;
   let bot = 0;
   let signed = 0;
   for (const row of model.rows) {
     if (row.reason.kind === "member") member += 1;
+    else if (row.reason.kind === "collaborator") collaborator += 1;
     else if (row.reason.kind === "bot") bot += 1;
     else if (row.reason.kind === "signed") signed += 1;
   }
-  const total = member + bot + signed;
+  const total = member + collaborator + bot + signed;
   const parts: string[] = [];
   if (member) parts.push(noun(member, "member", "members"));
+  if (collaborator) parts.push(noun(collaborator, "collaborator", "collaborators"));
   if (bot) parts.push(noun(bot, "bot", "bots"));
   if (signed) parts.push(`${signed} signed CLA ${model.version}`);
   const detail = parts.length > 0 ? ` (${parts.join(", ")})` : "";
@@ -100,6 +107,8 @@ function resultText(row: Classified, version: string): string {
   switch (row.reason.kind) {
     case "member":
       return "Organization member";
+    case "collaborator":
+      return "Has access to this repository";
     case "bot":
       return "Allowlisted bot";
     case "signed":
@@ -152,7 +161,10 @@ export function renderComment(model: ReportModel): string {
     );
   }
   if (model.membershipUnverified) {
-    lines.push("", "Organization membership could not be verified for this run, so members are asked to sign.");
+    lines.push(
+      "",
+      "Organization membership or repository access could not be verified for this run, so members and collaborators are asked to sign.",
+    );
   }
   if (model.impersonation) {
     lines.push(

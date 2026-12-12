@@ -8,7 +8,8 @@ describe("loadConfig", () => {
   it("applies the documented defaults", () => {
     setInputs({ allowlist: "", "minimum-version": "", "cla-token": "" });
     const config = loadConfig();
-    expect(config.org).toBe("pyrlyn");
+    expect(config.org).toBeNull();
+    expect(config.collaboratorsPass).toBe(true);
     expect(config.signaturesOwner).toBe("pyrlyn");
     expect(config.signaturesRepo).toBe("cla-signatures");
     expect(config.signaturesPath).toBe("signatures/cla.json");
