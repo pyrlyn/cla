@@ -49,3 +49,46 @@ export function membershipCache(
     return state;
   };
 }
+
+export type AccessState = "access" | "no_access" | "unverified";
+
+/**
+ * Anyone the repository lists as a collaborator has access to it: outside
+ * collaborators, team members, members through the base permission, and owners.
+ * `GITHUB_TOKEN` can read this (Metadata: read). A 401 or 403 is about the token
+ * and is unverified, not a pass.
+ */
+export async function checkRepositoryAccess(
+  octokit: Github,
+  owner: string,
+  repo: string,
+  login: string,
+): Promise<AccessState> {
+  try {
+    await octokit.rest.repos.checkCollaborator({ owner, repo, username: login });
+    return "access";
+  } catch (error) {
+    const status = httpStatus(error);
+    if (status === 404) return "no_access";
+    if (status === 403 || status === 401) return "unverified";
+    throw new Error(`repository access check for ${login} failed: ${errorText(error)}`);
+  }
+}
+
+export function accessCache(
+  octokit: Github,
+  owner: string,
+  repo: string,
+): (login: string) => Promise<AccessState> {
+  const cache = new Map<string, AccessState>();
+  let blocked = false;
+  return async (login) => {
+    const hit = cache.get(login);
+    if (hit) return hit;
+    if (blocked) return "unverified";
+    const state = await checkRepositoryAccess(octokit, owner, repo, login);
+    if (state === "unverified") blocked = true;
+    cache.set(login, state);
+    return state;
+  };
+}

@@ -358,7 +358,108 @@ describe("pull request check", () => {
     setInputs();
     await runEvent("pull_request_target", opened());
     expect(fake.statuses[0]?.state).toBe("failure");
-    expect(fake.created[0]).toContain("Organization membership could not be verified");
+    expect(fake.created[0]).toContain("Organization membership or repository access could not be verified");
+  });
+
+  it("passes a collaborator of the repository without a signature", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.collaborators.add("alice");
+    use(fake);
+    setInputs();
+    const output = await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]).toEqual(
+      expect.objectContaining({ state: "success", description: "All 1 contributor covered (1 collaborator)" }),
+    );
+    expect(fake.puts).toEqual([]);
+    expect(outputs(output)).toContain("true");
+  });
+
+  it("checks membership in the organization that owns the repository", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.members.add("alice");
+    use(fake);
+    setInputs({ org: "" });
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]?.description).toBe("All 1 contributor covered (1 member)");
+    expect(fake.collaboratorCalls).toBe(0);
+  });
+
+  it("still asks an outsider to sign when a collaborator co-authors", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [
+      aliceCommit(),
+      {
+        message: "feat: outside work",
+        author: { login: "mallory", id: 9, email: "m@example.com" },
+        committer: { login: "mallory", id: 9, email: "m@example.com" },
+      },
+    ];
+    fake.collaborators.add("alice");
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]?.description).toBe("CLA 1.0 signature missing: @mallory. See the pull request comment.");
+  });
+
+  it("lets a collaborator open a pull request of bot commits", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [
+      {
+        message: "chore: bump",
+        author: { login: "dependabot[bot]", id: 49699333 },
+        committer: { login: "web-flow", id: 19864447 },
+      },
+    ];
+    fake.collaborators.add("maintainer");
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened({ user: { login: "maintainer", id: 8 } }));
+    expect(fake.statuses[0]?.state).toBe("success");
+  });
+
+  it("asks a collaborator to sign when collaborators-pass is false", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.collaborators.add("alice");
+    use(fake);
+    setInputs({ "collaborators-pass": "false" });
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]?.state).toBe("failure");
+    expect(fake.collaboratorCalls).toBe(0);
+  });
+
+  it("says access could not be verified on a collaborator 403", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.collaboratorHttp = 403;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]?.state).toBe("failure");
+    expect(fake.created[0]).toContain("repository access could not be verified");
+  });
+
+  it("passes the owner of a user-owned repository without an organization lookup", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [
+      {
+        message: "feat: owner work",
+        author: { login: "pyrlyn", id: 5, email: "o@example.com" },
+        committer: { login: "pyrlyn", id: 5, email: "o@example.com" },
+      },
+    ];
+    // An organization lookup would fail the run; a user owner has no organization.
+    fake.memberHttp = 500;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", {
+      ...opened({ user: { login: "pyrlyn", id: 5 } }),
+      repository: { id: 4242, owner: { type: "User" } },
+    });
+    expect(fake.statuses[0]?.description).toBe("All 1 contributor covered (1 collaborator)");
+    expect(fake.collaboratorCalls).toBe(0);
   });
 
   it("locks only a merged pull request", async () => {

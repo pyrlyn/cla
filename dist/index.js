@@ -21781,6 +21781,7 @@ function classifyPeople(args) {
 function reasonFor(person, args) {
   if (person.kind === "unknown") return { kind: "unknown_email", email: person.email };
   if (args.membersPass && args.membershipOf(person) === "member") return { kind: "member" };
+  if (args.collaboratorsPass && args.accessOf(person) === "access") return { kind: "collaborator" };
   if (args.allowlisted(person.login, person.id)) return { kind: "bot" };
   const mine = args.signatures.filter((signature) => signature.user_id === person.id);
   const covering = mine.filter((signature) => versionSatisfies(signature.cla_version, args.minimumVersion));
@@ -21795,7 +21796,7 @@ function impersonatedOpener(args) {
   const opener = args.people.find((person) => person.kind === "user" && person.roles.includes("opener"));
   if (!opener || opener.kind !== "user") return void 0;
   if (opener.roles.includes("author") || opener.roles.includes("coauthor")) return void 0;
-  if (args.openerIsMember) return void 0;
+  if (args.openerIsInsider) return void 0;
   return opener.login;
 }
 
@@ -26083,6 +26084,30 @@ function membershipCache(octokit, org, mode) {
     return state;
   };
 }
+async function checkRepositoryAccess(octokit, owner, repo, login) {
+  try {
+    await octokit.rest.repos.checkCollaborator({ owner, repo, username: login });
+    return "access";
+  } catch (error2) {
+    const status = httpStatus(error2);
+    if (status === 404) return "no_access";
+    if (status === 403 || status === 401) return "unverified";
+    throw new Error(`repository access check for ${login} failed: ${errorText(error2)}`);
+  }
+}
+function accessCache(octokit, owner, repo) {
+  const cache = /* @__PURE__ */ new Map();
+  let blocked = false;
+  return async (login) => {
+    const hit = cache.get(login);
+    if (hit) return hit;
+    if (blocked) return "unverified";
+    const state = await checkRepositoryAccess(octokit, owner, repo, login);
+    if (state === "unverified") blocked = true;
+    cache.set(login, state);
+    return state;
+  };
+}
 
 // src/coAuthors.ts
 var TRAILER = /^\s*co-authored-by:\s*(.+?)\s+<([^<>\s]+@[^<>\s]+)>\s*$/i;
@@ -26253,7 +26278,7 @@ var MARKER = "<!-- pyrlyn-cla -->";
 function isCovered(model) {
   if (model.error || model.impersonation) return false;
   return model.rows.every(
-    (row) => row.reason.kind === "member" || row.reason.kind === "bot" || row.reason.kind === "signed"
+    (row) => row.reason.kind === "member" || row.reason.kind === "collaborator" || row.reason.kind === "bot" || row.reason.kind === "signed"
   );
 }
 function missingLogins(model) {
@@ -26292,16 +26317,19 @@ function renderStatus(model) {
     return { state: "failure", description: missingDescription(model.version, missingLogins(model)) };
   }
   let member = 0;
+  let collaborator = 0;
   let bot = 0;
   let signed = 0;
   for (const row of model.rows) {
     if (row.reason.kind === "member") member += 1;
+    else if (row.reason.kind === "collaborator") collaborator += 1;
     else if (row.reason.kind === "bot") bot += 1;
     else if (row.reason.kind === "signed") signed += 1;
   }
-  const total = member + bot + signed;
+  const total = member + collaborator + bot + signed;
   const parts = [];
   if (member) parts.push(noun(member, "member", "members"));
+  if (collaborator) parts.push(noun(collaborator, "collaborator", "collaborators"));
   if (bot) parts.push(noun(bot, "bot", "bots"));
   if (signed) parts.push(`${signed} signed CLA ${model.version}`);
   const detail = parts.length > 0 ? ` (${parts.join(", ")})` : "";
@@ -26329,6 +26357,8 @@ function resultText(row, version) {
   switch (row.reason.kind) {
     case "member":
       return "Organization member";
+    case "collaborator":
+      return "Has access to this repository";
     case "bot":
       return "Allowlisted bot";
     case "signed":
@@ -26383,7 +26413,10 @@ All contributors are covered by the pyrlyn CLA (version ${model.version}).
     );
   }
   if (model.membershipUnverified) {
-    lines.push("", "Organization membership could not be verified for this run, so members are asked to sign.");
+    lines.push(
+      "",
+      "Organization membership or repository access could not be verified for this run, so members and collaborators are asked to sign."
+    );
   }
   if (model.impersonation) {
     lines.push(
@@ -26573,13 +26606,24 @@ async function evaluate(config, ref, gh, cla) {
   const comments = await listComments(gh, ref);
   const additions = signaturesFromComments(comments, people, current.signatures, config, ref);
   const signatures = additions.length > 0 ? await appendSignatures(cla, config, additions) : current.signatures;
-  const memberOf = config.membersPass ? membershipCache(cla, config.org, "token") : null;
+  const org = config.org ?? (ref.ownerIsOrganization ? ref.owner : null);
+  const memberOf = config.membersPass && org ? membershipCache(cla, org, "token") : null;
+  const accessOf = config.collaboratorsPass ? accessCache(gh, ref.owner, ref.repo) : null;
   const membership = /* @__PURE__ */ new Map();
-  if (memberOf) {
-    for (const person of people) {
-      if (person.kind !== "user") continue;
-      membership.set(person.id, await memberOf(person.login));
+  const access2 = /* @__PURE__ */ new Map();
+  for (const person of people) {
+    if (person.kind !== "user") continue;
+    if (memberOf) {
+      const state = await memberOf(person.login);
+      membership.set(person.id, state);
+      if (state === "member") continue;
     }
+    if (!accessOf) continue;
+    if (!ref.ownerIsOrganization && person.login.toLowerCase() === ref.owner.toLowerCase()) {
+      access2.set(person.id, "access");
+      continue;
+    }
+    access2.set(person.id, await accessOf(person.login));
   }
   const ids = await resolveAllowlistIds(gh, config.allowlist);
   const rows = classifyPeople({
@@ -26588,13 +26632,15 @@ async function evaluate(config, ref, gh, cla) {
     minimumVersion: config.minimumVersion,
     membersPass: config.membersPass,
     membershipOf: (person) => membership.get(person.id),
+    collaboratorsPass: config.collaboratorsPass,
+    accessOf: (person) => access2.get(person.id),
     allowlisted: (login, id) => isAllowlisted(login, id, config.allowlist, ids)
   });
   const opener = people.find((person) => person.kind === "user" && person.roles.includes("opener"));
   const impersonation = impersonatedOpener({
     require: config.requireOpenerAsAuthor,
     people,
-    openerIsMember: opener ? membership.get(opener.id) === "member" : false
+    openerIsInsider: opener ? membership.get(opener.id) === "member" || access2.get(opener.id) === "access" : false
   });
   return {
     version: config.claVersion,
@@ -26602,7 +26648,9 @@ async function evaluate(config, ref, gh, cla) {
     documentUrl: config.documentUrl,
     documentUrlRu: config.documentUrlRu,
     rows,
-    membershipUnverified: [...membership.values()].some((state) => state === "unverified"),
+    membershipUnverified: rows.some(
+      (row) => row.person.kind === "user" && row.reason.kind !== "member" && row.reason.kind !== "collaborator" && (membership.get(row.person.id) === "unverified" || access2.get(row.person.id) === "unverified")
+    ),
     ...impersonation ? { impersonation } : {}
   };
 }
@@ -26737,7 +26785,7 @@ function versionInput(name, value) {
 function loadConfig() {
   const githubToken = required("github-token");
   const claTokenRaw = input("cla-token");
-  const org = optional("org", "pyrlyn");
+  const orgRaw = input("org");
   const repository = optional("signatures-repository", "pyrlyn/cla-signatures");
   const slash = /^([^/\s]+)\/([^/\s]+)$/.exec(repository);
   const signaturesOwner = slash?.[1];
@@ -26761,8 +26809,9 @@ function loadConfig() {
   return {
     githubToken,
     claToken: claTokenRaw === "" ? null : claTokenRaw,
-    org,
+    org: orgRaw === "" ? null : orgRaw,
     membersPass: booleanInput("members-pass", true),
+    collaboratorsPass: booleanInput("collaborators-pass", true),
     allowlist: parseAllowlist(input("allowlist")),
     signaturesOwner,
     signaturesRepo,
@@ -26876,7 +26925,8 @@ async function onComment(config, event) {
     number,
     headSha: data.head.sha,
     opener: { login: data.user.login, id: data.user.id },
-    repositoryId: readRepositoryId(event)
+    repositoryId: readRepositoryId(event),
+    ownerIsOrganization: ownerIsOrganization(event)
   });
 }
 function readRef(event, pull, number) {
@@ -26892,7 +26942,8 @@ function readRef(event, pull, number) {
     number,
     headSha: head.sha,
     opener: { login: user.login, id: user.id },
-    repositoryId: readRepositoryId(event)
+    repositoryId: readRepositoryId(event),
+    ownerIsOrganization: ownerIsOrganization(event)
   };
 }
 function readNumber(value, field) {
@@ -26904,6 +26955,9 @@ function readRepositoryId(event) {
   const id = event.payload.repository?.id;
   if (typeof id !== "number") throw new Error("repository id is missing");
   return id;
+}
+function ownerIsOrganization(event) {
+  return event.payload.repository?.owner?.type !== "User";
 }
 if (process.env.VITEST !== "true") {
   void run();

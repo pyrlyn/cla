@@ -16,11 +16,15 @@ inputs:
     required: false
     default: ""
   org:
-    description: Organization whose members pass without a signature when members-pass is true
+    description: Organization whose members pass without a signature when members-pass is true. Empty means the organization that owns the repository
     required: false
-    default: pyrlyn
+    default: ""
   members-pass:
-    description: Count current organization members as covered
+    description: Count current members of the organization as covered
+    required: false
+    default: "true"
+  collaborators-pass:
+    description: Count people with access to the repository (collaborators, team members, owners) as covered
     required: false
     default: "true"
   allowlist:
@@ -69,7 +73,7 @@ inputs:
     required: false
     default: "true"
   require-opener-as-author:
-    description: Fail when the opener is not an author or co-author, unless they are an organization member
+    description: Fail when the opener is not an author or co-author, unless they are an organization member or have access to the repository
     required: false
     default: "true"
 
