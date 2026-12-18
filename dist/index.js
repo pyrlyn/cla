@@ -26440,12 +26440,69 @@ ${renderTable(model)}
 var SIGN_PHRASE = "I have read the CLA Document and I hereby sign the CLA";
 var MIN_EXTRA_TEXT_ALLOWANCE = 32;
 var QUOTE_LINE = "\0";
+var FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+var INDENTED_CODE = /^(?: {4}|\t)/;
+function visibleLines(commentBody) {
+  const out = [];
+  let fence = null;
+  let inComment = false;
+  let paragraphOpen = false;
+  for (const raw of commentBody.split(/\r?\n/)) {
+    if (fence !== null) {
+      const close = FENCE.exec(raw);
+      const marker = close?.[1] ?? "";
+      const longEnough = marker.length >= fence.length && (close?.[2] ?? "").trim() === "";
+      if (marker[0] === fence[0] && longEnough) {
+        fence = null;
+      }
+      out.push("");
+      paragraphOpen = false;
+      continue;
+    }
+    if (!inComment) {
+      const open2 = FENCE.exec(raw);
+      const marker = open2?.[1] ?? "";
+      if (open2 && !(marker[0] === "`" && (open2[2] ?? "").includes("`"))) {
+        fence = marker;
+        out.push("");
+        paragraphOpen = false;
+        continue;
+      }
+      if (!paragraphOpen && INDENTED_CODE.test(raw) && raw.trim() !== "") {
+        out.push("");
+        continue;
+      }
+    }
+    let visible = "";
+    let rest = raw;
+    while (rest !== "") {
+      if (inComment) {
+        const end = rest.indexOf("-->");
+        if (end < 0) break;
+        inComment = false;
+        rest = rest.slice(end + 3);
+      } else {
+        const start = rest.indexOf("<!--");
+        if (start < 0) {
+          visible += rest;
+          break;
+        }
+        visible += rest.slice(0, start);
+        inComment = true;
+        rest = rest.slice(start + 4);
+      }
+    }
+    out.push(visible);
+    paragraphOpen = visible.trim() !== "" && !visible.trimStart().startsWith(">");
+  }
+  return out;
+}
 function commentContainsSignature(commentBody, signPhrase) {
   const collapse = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
   const normLine = (s) => collapse(s.replace(/[.!]+\s*$/, ""));
   const phraseLines = signPhrase.split(/\r?\n/).map(normLine).filter((line) => line !== "");
   if (phraseLines.length === 0) return false;
-  const bodyLines = commentBody.split(/\r?\n/).map((line) => line.trimStart().startsWith(">") ? QUOTE_LINE : normLine(line)).filter((line) => line !== "");
+  const bodyLines = visibleLines(commentBody).map((line) => line.trimStart().startsWith(">") ? QUOTE_LINE : normLine(line)).filter((line) => line !== "");
   const hasOwnBlock = bodyLines.some(
     (_, index) => index + phraseLines.length <= bodyLines.length && phraseLines.every((phraseLine, offset) => bodyLines[index + offset] === phraseLine)
   );
