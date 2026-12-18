@@ -1,0 +1,80 @@
+---
+title: Build and test
+tags:
+  - cla
+  - guide
+---
+
+# Build and test
+
+## Toolchain
+
+| Tool | Version | Source |
+| --- | --- | --- |
+| Node.js | 24 | `mise.toml`; `package.json` requires `>=24`; `action.yml` runs on `node24` |
+| npm | bundled with Node.js | Lockfile `package-lock.json` |
+| jactionlint | 2.6.0 | `mise.toml` (`github:jdx/jactionlint`) |
+| hk | 2.15.0 | `mise.toml` |
+| shellcheck | 0.11.0 | `mise.toml`; jactionlint uses it for `run:` scripts |
+
+`mise.toml` notes why Node is pinned to 24: on Node 26 msw adds about half a second per request
+and the integration scenarios time out. The npm packages and their purposes are listed in
+[toolchain.md](../toolchain.md).
+
+## Commands
+
+```sh
+npm ci
+npm test
+npm run lint
+npm run typecheck
+npm run build
+```
+
+| Script | Runs | Purpose |
+| --- | --- | --- |
+| `npm test` | `vitest run` | Unit and integration tests in `tests/**/*.test.ts` |
+| `npm run lint` | `eslint .` | typescript-eslint recommended rules; `dist/`, `node_modules/` and `coverage/` are ignored |
+| `npm run typecheck` | `tsc --noEmit` | Strict type check of `src`, `tests` and `vitest.config.ts` |
+| `npm run build` | `esbuild src/main.ts --bundle --platform=node --target=node24 --outfile=dist/index.js --legal-comments=none` | Writes the bundle GitHub runs |
+
+> [!warning]
+> `dist/index.js` is committed and is the file GitHub runs. After a change in `src/`, run
+> `npm run build` and commit the result. CI fails when the bundle is stale.
+
+## Workflow lint
+
+jactionlint checks the workflows, `action.yml` and `dependabot.yml`.
+[`.github/jactionlint.yaml`](../.github/jactionlint.yaml) applies the default profile and the
+baseline `.github/jactionlint-baseline.json`. [`hk.pkl`](../hk.pkl) runs it as a pre-push hook.
+
+```bash
+mise x -- jactionlint                  # lint workflows, composite actions, dependabot.yml
+mise x -- jactionlint --baseline-write # refresh the baseline after fixing findings
+mise x -- hk install --mise            # install the pre-push hook once per clone
+```
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main` and on pull
+requests that are not drafts. On Node 24 it runs, in order:
+
+1. `npm ci`
+2. `npm run lint`
+3. `npm run typecheck`
+4. `npm test` (skipped when the `SKIP_CI_TESTS` variable is `true`)
+5. `npm run build`
+6. `git diff --exit-code -- dist`, which fails when the committed bundle differs from the build
+
+## Release
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs when a tag that matches
+`v[0-9]+.[0-9]+.[0-9]+` is pushed. It requires the tagged commit to be an ancestor of
+`origin/main` and then creates a GitHub release with generated notes. The workflow publishes
+every release as a prerelease titled `<tag> (dev build)`. The release steps for maintainers are
+in the [README](../README.md#release).
+
+## Dependency updates
+
+Dependabot ([`.github/dependabot.yml`](../.github/dependabot.yml)) and Renovate
+([`renovate.json`](../renovate.json)) are both configured.

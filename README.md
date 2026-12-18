@@ -7,6 +7,7 @@ One signature covers every pyrlyn repository. Signatures are appended to `signat
 - [`PLAN.md`](PLAN.md) — design (English, source of truth)
 - [`docs/ru/PLAN.md`](docs/ru/PLAN.md) — Russian translation
 - [`docs/uk/PLAN.md`](docs/uk/PLAN.md) — Ukrainian translation
+- [`docs/Home.md`](docs/Home.md) — documentation (overview, architecture, modules, build, usage)
 
 The agreement text lives in `pyrlyn/ci`: [`CLA.md`](https://github.com/pyrlyn/ci/blob/main/CLA.md) and [`CLA.ru.md`](https://github.com/pyrlyn/ci/blob/main/CLA.ru.md).
 
