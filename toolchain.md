@@ -14,7 +14,8 @@
 | @actions/core | local | https://github.com/actions/toolkit | Action inputs, outputs, and the step summary |
 | @actions/github | local | https://github.com/actions/toolkit | GitHub API client used by the action |
 | @octokit/plugin-retry | local | https://github.com/octokit/plugin-retry.js | Retry transient GitHub API failures |
-| typescript | local | https://github.com/microsoft/TypeScript | Typecheck |
+| @typescript/native (`tsc`) | local | https://github.com/microsoft/TypeScript | Typecheck (TypeScript 7 native compiler) |
+| typescript (`tsc6`, JS API) | local | https://github.com/microsoft/TypeScript | TypeScript 6 API for typescript-eslint (`npm:@typescript/typescript6`) |
 | vitest | local | https://github.com/vitest-dev/vitest | Unit and integration tests |
 | esbuild | local | https://github.com/evanw/esbuild | Bundle `dist/index.js` |
 | eslint | local | https://github.com/eslint/eslint | Lint |

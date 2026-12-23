@@ -3,9 +3,14 @@
   "extends": ["local>pyrlyn/.github:renovate-config"],
   "packageRules": [
     {
-      "description": "typescript-eslint 8.x supports typescript <6.1; lift once it supports 7.x",
-      "matchPackageNames": ["typescript"],
+      "description": "Keep the typescript package on the 6.x API alias; typescript-eslint still needs that API until TypeScript 7.1",
+      "matchDepNames": ["typescript"],
       "allowedVersions": "<6.1.0"
+    },
+    {
+      "description": "TypeScript 7 native compiler, installed as @typescript/native",
+      "matchDepNames": ["@typescript/native"],
+      "allowedVersions": ">=7.0.0 <8.0.0"
     }
   ]
 }
