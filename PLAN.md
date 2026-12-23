@@ -132,9 +132,13 @@ license of `pyrlyn/cla` itself: Apache-2.0 (decision for Ivan; it keeps porting 
 
 A person is covered when any of these is true, checked in this order:
 
-1. **Organization member** of `pyrlyn` (auto-pass, no signature). Input `members-pass: true`.
-2. **Allowlisted bot**, matched by numeric user ID and login, never by email.
-3. **Signed** the CLA version that is currently required.
+1. **Organization member** of the organization that owns the repository (auto-pass, no signature).
+   Input `members-pass: true`; `org` overrides the organization.
+2. **Has access to the repository** (auto-pass): outside collaborators, team members, members
+   through the base permission, admins, and the owner of a user-owned repository. Read with the
+   job token via `GET /repos/{owner}/{repo}/collaborators/{user}`. Input `collaborators-pass: true`.
+3. **Allowlisted bot**, matched by numeric user ID and login, never by email.
+4. **Signed** the CLA version that is currently required.
 
 People checked: the pull request opener, every commit author, every commit committer that is a
 GitHub user other than `web-flow` (ID `19864447`), and every `Co-authored-by:` trailer. An author
@@ -142,7 +146,7 @@ email not linked to a GitHub account is "unknown": it cannot sign, the check sta
 comment explains how to link the email or rewrite the commits.
 
 Impersonation guard (from the fork): if the opener is not an author or co-author of any commit,
-the check fails unless the opener is a member. An outsider therefore cannot pass by attributing
+the check fails unless the opener is a member or has access to the repository. An outsider therefore cannot pass by attributing
 commits to an allowlisted bot or to someone who signed.
 
 Legal note for Ivan: today the only member is `listepo` (the copyright holder). A future member who
@@ -435,7 +439,8 @@ Order matters: always 1 before 2, otherwise PRs wait for a status that never com
 
 ## 6. Open questions for Ivan
 
-1. Members auto-pass: yes for all members, or only `listepo` (legal note in 2.1)?
+1. Members auto-pass: answered (T10). Members of the owning organization and anyone with access to
+   the repository pass; everyone else signs.
 2. Credential: GitHub App (recommended) or PAT?
 3. License of `pyrlyn/cla`: Apache-2.0?
 4. Comment language: English only with RU link, or also a Ukrainian translation of the CLA?

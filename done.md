@@ -21,3 +21,9 @@ Validation: the adversarial email test failed before the fix; all 89 tests, type
 Execution plan: reproduce jactionlint failures, add per-ref concurrency and bounded jobs, disable checkout credential persistence, and configure Dependabot cooldowns. Re-run the exact shared CI lint command and application tests. Reuse existing workflow patterns and tools; no dependency versions change.
 
 Validation: the shared pipeline jactionlint command failed before the fixes and passes afterwards. All 89 application tests pass. Per-tag release concurrency does not cancel separate releases. The shared pyrlyn/ci references remain floating as required by its no-pinned-ci policy.
+
+### T10. Pass members and collaborators of the target repository
+
+On the creator's word: in any repository, members of the organization that owns it, people with access to it (collaborators, team members, admins, the owner of a user-owned repository) merge without a signature; everyone else signs. `org` now defaults to the repository owner, and the new `collaborators-pass` input (default `true`) reads `GET /repos/{owner}/{repo}/collaborators/{user}` with `github-token`. Access also satisfies the opener guard. A 401/403 on either lookup is unverified, never a pass.
+
+Validation: `npm test` (100 tests, including unit tests for the access check and scenarios for a collaborator, the owning organization, an outside co-author next to a collaborator, a collaborator opening bot commits, `collaborators-pass: false`, a 403, and a user-owned repository), typecheck, lint, and a rebuilt `dist/index.js`.

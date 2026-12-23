@@ -3,7 +3,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { githubClient } from "../../src/github.js";
-import { checkMembership, membershipCache } from "../../src/membership.js";
+import { accessCache, checkMembership, checkRepositoryAccess, membershipCache } from "../../src/membership.js";
 
 const server = setupServer();
 
@@ -50,6 +50,46 @@ describe("checkMembership", () => {
       }),
     );
     const cached = membershipCache(octokit, "pyrlyn", "token");
+    expect(await cached("alice")).toBe("unverified");
+    expect(await cached("bob")).toBe("unverified");
+    expect(calls).toBe(1);
+  });
+});
+
+describe("checkRepositoryAccess", () => {
+  const octokit = githubClient("ghs_test");
+
+  function collaborator(status: number): void {
+    server.use(
+      http.get("https://api.github.com/repos/pyrlyn/cox/collaborators/alice", () =>
+        status === 204 ? new HttpResponse(null, { status: 204 }) : HttpResponse.json({ message: "no" }, { status }),
+      ),
+    );
+  }
+
+  it("maps 204, 404 and 403", async () => {
+    collaborator(204);
+    expect(await checkRepositoryAccess(octokit, "pyrlyn", "cox", "alice")).toBe("access");
+    collaborator(404);
+    expect(await checkRepositoryAccess(octokit, "pyrlyn", "cox", "alice")).toBe("no_access");
+    collaborator(403);
+    expect(await checkRepositoryAccess(octokit, "pyrlyn", "cox", "alice")).toBe("unverified");
+  });
+
+  it("throws on other failures instead of passing", async () => {
+    collaborator(422);
+    await expect(checkRepositoryAccess(octokit, "pyrlyn", "cox", "alice")).rejects.toThrow(/repository access check/);
+  });
+
+  it("does not call the API again after a 403", async () => {
+    let calls = 0;
+    server.use(
+      http.get(/\/repos\/pyrlyn\/cox\/collaborators\//, () => {
+        calls += 1;
+        return HttpResponse.json({ message: "forbidden" }, { status: 403 });
+      }),
+    );
+    const cached = accessCache(octokit, "pyrlyn", "cox");
     expect(await cached("alice")).toBe("unverified");
     expect(await cached("bob")).toBe("unverified");
     expect(calls).toBe(1);

@@ -8,8 +8,10 @@ import { isVersion } from "./version.js";
 export interface Config {
   githubToken: string;
   claToken: string | null;
-  org: string;
+  /** Organization whose members pass. Null means the owner of the pull request's repository. */
+  org: string | null;
   membersPass: boolean;
+  collaboratorsPass: boolean;
   allowlist: AllowPattern[];
   signaturesOwner: string;
   signaturesRepo: string;
@@ -57,7 +59,7 @@ function versionInput(name: string, value: string): string {
 export function loadConfig(): Config {
   const githubToken = required("github-token");
   const claTokenRaw = input("cla-token");
-  const org = optional("org", "pyrlyn");
+  const orgRaw = input("org");
   const repository = optional("signatures-repository", "pyrlyn/cla-signatures");
   const slash = /^([^/\s]+)\/([^/\s]+)$/.exec(repository);
   const signaturesOwner = slash?.[1];
@@ -84,8 +86,9 @@ export function loadConfig(): Config {
   return {
     githubToken,
     claToken: claTokenRaw === "" ? null : claTokenRaw,
-    org,
+    org: orgRaw === "" ? null : orgRaw,
     membersPass: booleanInput("members-pass", true),
+    collaboratorsPass: booleanInput("collaborators-pass", true),
     allowlist: parseAllowlist(input("allowlist")),
     signaturesOwner,
     signaturesRepo,

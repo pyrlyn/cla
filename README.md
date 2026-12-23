@@ -7,6 +7,7 @@ One signature covers every pyrlyn repository. Signatures are appended to `signat
 - [`PLAN.md`](PLAN.md) — design (English, source of truth)
 - [`docs/ru/PLAN.md`](docs/ru/PLAN.md) — Russian translation
 - [`docs/uk/PLAN.md`](docs/uk/PLAN.md) — Ukrainian translation
+- [`docs/Home.md`](docs/Home.md) — documentation (overview, architecture, modules, build, usage)
 
 The agreement text lives in `pyrlyn/ci`: [`CLA.md`](https://github.com/pyrlyn/ci/blob/main/CLA.md) and [`CLA.ru.md`](https://github.com/pyrlyn/ci/blob/main/CLA.ru.md).
 
@@ -71,9 +72,11 @@ I have read the CLA Document and I hereby sign the CLA
 
 ## What is covered
 
-A person is covered when they are a current member of `pyrlyn` (`members-pass`), an allowlisted bot matched by login and numeric id, or they signed at least `minimum-version`. The check includes the opener, every commit author, every commit committer other than `web-flow`, and every `Co-authored-by` trailer. An author email with no GitHub account stays failing until the email is linked or the commits are rewritten.
+The action works in any repository. A person is covered without a signature when they are a current member of the organization that owns the repository (`members-pass`; `org` overrides the organization), or have access to the repository: an outside collaborator, a team member, a member through the base permission, an admin, or the owner of a user-owned repository (`collaborators-pass`). Everyone else is covered only as an allowlisted bot matched by login and numeric id, or after signing at least `minimum-version`. Repository access is read with `github-token` (`GET /repos/{owner}/{repo}/collaborators/{user}`, Metadata: read, which every job token has); organization membership is read with `cla-token`. If either cannot be read, the person is asked to sign and the comment says so.
 
-If the opener is not an author or co-author of any commit, the check fails unless the opener is an organization member.
+The check includes the opener, every commit author, every commit committer other than `web-flow`, and every `Co-authored-by` trailer. An author email with no GitHub account stays failing until the email is linked or the commits are rewritten.
+
+If the opener is not an author or co-author of any commit, the check fails unless the opener is an organization member or has access to the repository.
 
 ## Permissions
 

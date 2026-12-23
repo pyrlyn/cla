@@ -15,7 +15,7 @@ interface EventContext {
   repo: string;
   payload: {
     action?: string;
-    repository?: { id?: number };
+    repository?: { id?: number; owner?: { type?: unknown } };
     pull_request?: object;
     issue?: object;
     comment?: object;
@@ -105,6 +105,7 @@ async function onComment(config: Config, event: EventContext): Promise<void> {
     headSha: data.head.sha,
     opener: { login: data.user.login, id: data.user.id },
     repositoryId: readRepositoryId(event),
+    ownerIsOrganization: ownerIsOrganization(event),
   });
 }
 
@@ -122,6 +123,7 @@ function readRef(event: EventContext, pull: object, number: number): PullRef {
     headSha: head.sha,
     opener: { login: user.login, id: user.id },
     repositoryId: readRepositoryId(event),
+    ownerIsOrganization: ownerIsOrganization(event),
   };
 }
 
@@ -135,6 +137,11 @@ function readRepositoryId(event: EventContext): number {
   const id = event.payload.repository?.id;
   if (typeof id !== "number") throw new Error("repository id is missing");
   return id;
+}
+
+/** Only an explicit "User" owner skips the organization check; a 404 there is harmless anyway. */
+function ownerIsOrganization(event: EventContext): boolean {
+  return event.payload.repository?.owner?.type !== "User";
 }
 
 if (process.env.VITEST !== "true") {

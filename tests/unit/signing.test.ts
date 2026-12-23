@@ -59,6 +59,30 @@ describe("commentContainsSignature", () => {
     });
   });
 
+
+  describe("code blocks and HTML comments", () => {
+    const fence = "```";
+    it.each([
+      ["phrase inside a backtick fence", `${fence}\n${CLA}\n${fence}`],
+      ["phrase inside a fence with an info string", `${fence}text\n${CLA}\n${fence}`],
+      ["phrase inside a tilde fence", `~~~\n${CLA}\n~~~`],
+      ["phrase inside an unclosed fence", `${fence}\n${CLA}`],
+      ["phrase inside a longer fence closed by a shorter one", `${fence}${"`"}\n${CLA}\n${fence}`],
+      ["phrase as an indented code block", `Ask:\n\n    ${CLA}`],
+      ["phrase as a tab-indented code block", `Ask:\n\n\t${CLA}`],
+      ["phrase inside a multi-line HTML comment", `<!--\n${CLA}\n-->`],
+      ["phrase on a line that is an HTML comment", `<!-- ${CLA} -->`],
+    ])("rejects %s", (_name, body) => {
+      expect(commentContainsSignature(body, CLA)).toBe(false);
+    });
+
+    it("still accepts the phrase typed after a closed fence or comment", () => {
+      expect(commentContainsSignature(`${fence}\nexample\n${fence}\n${CLA}`, CLA)).toBe(true);
+      expect(commentContainsSignature(`<!-- note -->\n${CLA}`, CLA)).toBe(true);
+      expect(commentContainsSignature(`  ${CLA}`, CLA)).toBe(true);
+    });
+  });
+
   describe("custom phrase", () => {
     it("applies the same own-line rule", () => {
       const phrase = "I agree to the Developer Certificate of Origin";
