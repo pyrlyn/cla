@@ -133,6 +133,25 @@ describe("pull request check", () => {
     expect(fake.statuses[0]?.state).toBe("failure");
   });
 
+  it("does not record a phrase that is only shown inside a code block", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.comments = [
+      {
+        id: 9,
+        body: `Is this the text?\n\n\`\`\`\n${PHRASE}\n\`\`\``,
+        created_at: "2026-10-02T08:00:00Z",
+        html_url: "https://github.com/pyrlyn/cox/pull/12#issuecomment-9",
+        user: { login: "alice", id: 10 },
+      },
+    ];
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.puts).toEqual([]);
+    expect(fake.statuses[0]?.state).toBe("failure");
+  });
+
   it("rechecks an existing signature onto the pull request head", async () => {
     const fake = new FakeGithub();
     fake.commits = [aliceCommit()];

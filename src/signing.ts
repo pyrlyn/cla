@@ -17,6 +17,75 @@ const MIN_EXTRA_TEXT_ALLOWANCE = 32;
 /** Keeps a phrase block from matching across a Markdown quote line. */
 const QUOTE_LINE = "\0";
 
+/** Opening or closing code fence: up to 3 spaces, then 3+ backticks or tildes. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+
+/** Indented code block line: 4+ spaces or a tab. */
+const INDENTED_CODE = /^(?: {4}|\t)/;
+
+/**
+ * Lines that can carry the signer's own words. A phrase shown as code (the bot
+ * comment prints it in a fence) or hidden in an HTML comment is not a statement,
+ * so those lines become blank, like a quoted line.
+ */
+function visibleLines(commentBody: string): string[] {
+  const out: string[] = [];
+  let fence: string | null = null;
+  let inComment = false;
+  let paragraphOpen = false;
+  for (const raw of commentBody.split(/\r?\n/)) {
+    if (fence !== null) {
+      const close = FENCE.exec(raw);
+      const marker = close?.[1] ?? "";
+      const longEnough = marker.length >= fence.length && (close?.[2] ?? "").trim() === "";
+      if (marker[0] === fence[0] && longEnough) {
+        fence = null;
+      }
+      out.push("");
+      paragraphOpen = false;
+      continue;
+    }
+    if (!inComment) {
+      const open = FENCE.exec(raw);
+      const marker = open?.[1] ?? "";
+      // A backtick fence's info string cannot contain a backtick.
+      if (open && !(marker[0] === "`" && (open[2] ?? "").includes("`"))) {
+        fence = marker;
+        out.push("");
+        paragraphOpen = false;
+        continue;
+      }
+      // Indented code cannot interrupt a paragraph, so it only starts after a blank line.
+      if (!paragraphOpen && INDENTED_CODE.test(raw) && raw.trim() !== "") {
+        out.push("");
+        continue;
+      }
+    }
+    let visible = "";
+    let rest = raw;
+    while (rest !== "") {
+      if (inComment) {
+        const end = rest.indexOf("-->");
+        if (end < 0) break;
+        inComment = false;
+        rest = rest.slice(end + 3);
+      } else {
+        const start = rest.indexOf("<!--");
+        if (start < 0) {
+          visible += rest;
+          break;
+        }
+        visible += rest.slice(0, start);
+        inComment = true;
+        rest = rest.slice(start + 4);
+      }
+    }
+    out.push(visible);
+    paragraphOpen = visible.trim() !== "" && !visible.trimStart().startsWith(">");
+  }
+  return out;
+}
+
 export function commentContainsSignature(commentBody: string, signPhrase: string): boolean {
   const collapse = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
   const normLine = (s: string): string => collapse(s.replace(/[.!]+\s*$/, ""));
@@ -27,8 +96,7 @@ export function commentContainsSignature(commentBody: string, signPhrase: string
     .filter((line) => line !== "");
   if (phraseLines.length === 0) return false;
 
-  const bodyLines = commentBody
-    .split(/\r?\n/)
+  const bodyLines = visibleLines(commentBody)
     .map((line) => (line.trimStart().startsWith(">") ? QUOTE_LINE : normLine(line)))
     .filter((line) => line !== "");
 
