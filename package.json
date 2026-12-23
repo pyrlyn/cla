@@ -11,13 +11,15 @@
     "build": "esbuild src/main.ts --bundle --platform=node --target=node24 --outfile=dist/index.js --legal-comments=none",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
     "@actions/core": "^3.0.1",
     "@actions/github": "^9.1.1",
     "@octokit/plugin-retry": "^8.1.1",
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "msw": "^3.0.7",

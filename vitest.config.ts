@@ -5,5 +5,6 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     env: { VITEST: "true" },
+    coverage: { provider: "v8", include: ["src/**/*.ts"], reporter: ["text", "lcov"] },
   },
 });
