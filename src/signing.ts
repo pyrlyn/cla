@@ -17,11 +17,18 @@ const MIN_EXTRA_TEXT_ALLOWANCE = 32;
 /** Keeps a phrase block from matching across a Markdown quote line. */
 const QUOTE_LINE = "\0";
 
-/** Opening or closing code fence: up to 3 spaces, then 3+ backticks or tildes. */
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+/**
+ * Opening code fence: up to 3 spaces, then 3+ backticks or tildes. A fence can
+ * also start on a list item line (`- ```` or `1. ````); group 1 is that list
+ * prefix, whose width the closing fence may be indented by (plus 3 spaces).
+ */
+const FENCE = /^((?: {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})*) {0,3}(`{3,}|~{3,})(.*)$/;
 
-/** Indented code block line: 4+ spaces or a tab. */
-const INDENTED_CODE = /^(?: {4}|\t)/;
+/** Closing code fence candidate: indentation, 3+ backticks or tildes, rest of line. */
+const FENCE_CLOSE = /^( *)(`{3,}|~{3,})(.*)$/;
+
+/** Indented code block line: 4+ columns of spaces, or a tab within the first 4 columns. */
+const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
 
 /**
  * Lines that can carry the signer's own words. A phrase shown as code (the bot
@@ -31,14 +38,16 @@ const INDENTED_CODE = /^(?: {4}|\t)/;
 function visibleLines(commentBody: string): string[] {
   const out: string[] = [];
   let fence: string | null = null;
+  let fenceIndent = 0;
   let inComment = false;
   let paragraphOpen = false;
   for (const raw of commentBody.split(/\r?\n/)) {
     if (fence !== null) {
-      const close = FENCE.exec(raw);
-      const marker = close?.[1] ?? "";
-      const longEnough = marker.length >= fence.length && (close?.[2] ?? "").trim() === "";
-      if (marker[0] === fence[0] && longEnough) {
+      const close = FENCE_CLOSE.exec(raw);
+      const marker = close?.[2] ?? "";
+      const longEnough = marker.length >= fence.length && (close?.[3] ?? "").trim() === "";
+      const indentOk = (close?.[1] ?? "").length <= fenceIndent + 3;
+      if (marker[0] === fence[0] && longEnough && indentOk) {
         fence = null;
       }
       out.push("");
@@ -47,10 +56,11 @@ function visibleLines(commentBody: string): string[] {
     }
     if (!inComment) {
       const open = FENCE.exec(raw);
-      const marker = open?.[1] ?? "";
+      const marker = open?.[2] ?? "";
       // A backtick fence's info string cannot contain a backtick.
-      if (open && !(marker[0] === "`" && (open[2] ?? "").includes("`"))) {
+      if (open && !(marker[0] === "`" && (open[3] ?? "").includes("`"))) {
         fence = marker;
+        fenceIndent = (open[1] ?? "").length;
         out.push("");
         paragraphOpen = false;
         continue;

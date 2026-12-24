@@ -26440,19 +26440,22 @@ ${renderTable(model)}
 var SIGN_PHRASE = "I have read the CLA Document and I hereby sign the CLA";
 var MIN_EXTRA_TEXT_ALLOWANCE = 32;
 var QUOTE_LINE = "\0";
-var FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-var INDENTED_CODE = /^(?: {4}|\t)/;
+var FENCE = /^((?: {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})*) {0,3}(`{3,}|~{3,})(.*)$/;
+var FENCE_CLOSE = /^( *)(`{3,}|~{3,})(.*)$/;
+var INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
 function visibleLines(commentBody) {
   const out = [];
   let fence = null;
+  let fenceIndent = 0;
   let inComment = false;
   let paragraphOpen = false;
   for (const raw of commentBody.split(/\r?\n/)) {
     if (fence !== null) {
-      const close = FENCE.exec(raw);
-      const marker = close?.[1] ?? "";
-      const longEnough = marker.length >= fence.length && (close?.[2] ?? "").trim() === "";
-      if (marker[0] === fence[0] && longEnough) {
+      const close = FENCE_CLOSE.exec(raw);
+      const marker = close?.[2] ?? "";
+      const longEnough = marker.length >= fence.length && (close?.[3] ?? "").trim() === "";
+      const indentOk = (close?.[1] ?? "").length <= fenceIndent + 3;
+      if (marker[0] === fence[0] && longEnough && indentOk) {
         fence = null;
       }
       out.push("");
@@ -26461,9 +26464,10 @@ function visibleLines(commentBody) {
     }
     if (!inComment) {
       const open2 = FENCE.exec(raw);
-      const marker = open2?.[1] ?? "";
-      if (open2 && !(marker[0] === "`" && (open2[2] ?? "").includes("`"))) {
+      const marker = open2?.[2] ?? "";
+      if (open2 && !(marker[0] === "`" && (open2[3] ?? "").includes("`"))) {
         fence = marker;
+        fenceIndent = (open2[1] ?? "").length;
         out.push("");
         paragraphOpen = false;
         continue;
