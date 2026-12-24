@@ -61,7 +61,7 @@ pull request: when it is opened, reopened or marked ready for review. Drafts and
 nothing. Comment `/ci` or `run ci` on the pull request to run it for the last commit
 ([`ci-command.yml`](../.github/workflows/ci-command.yml)); this needs write access.
 
-Each job runs `npm ci` on Node 26. A failed job stops the rest. The order is:
+Each job runs `npm ci --ignore-scripts` on Node 26. A failed job stops the rest. The order is:
 
 1. `lint`: `npm run lint` and `npm run typecheck`; `dist`: `npm run build` and
    `git diff --exit-code -- dist`, which fails when the committed bundle differs from the build
