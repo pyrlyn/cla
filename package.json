@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "esbuild src/main.ts --bundle --platform=node --target=node24 --outfile=dist/index.js --legal-comments=none",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint ."
   },
@@ -18,10 +18,11 @@
     "@actions/github": "^9.1.1",
     "@octokit/plugin-retry": "^8.1.1",
     "@types/node": "^26.6.12",
+    "@typescript/native": "npm:typescript@~7.0.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "msw": "^3.0.7",
-    "typescript": "~6.0.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.73.0",
     "vitest": "^5.1.2"
   }
