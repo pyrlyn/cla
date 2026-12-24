@@ -109,7 +109,8 @@ I have read the CLA Document and I hereby sign the CLA
 ```
 
 Case, extra whitespace and a trailing `.` or `!` do not matter. A quoted phrase does not count,
-and neither does a comment with much more text than the phrase. Only comments by people who are
+nor does one shown as code or hidden in an HTML comment, and neither does a comment with much more
+text than the phrase. Only comments by people who are
 part of the pull request are recorded.
 
 A comment with the body `recheck` runs the check again without signing.

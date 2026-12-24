@@ -63,7 +63,8 @@ older `<login>@users.noreply.github.com`). Ported from `iainmcgin/cla-github-act
 
 [`src/signing.ts`](../src/signing.ts) holds the default `SIGN_PHRASE` and the phrase matcher.
 `commentContainsSignature(body, phrase)` ignores case, repeated whitespace and a trailing `.` or
-`!`, does not count quoted lines (`>`), and rejects a comment whose extra text is longer than the
+`!`, does not count quoted lines (`>`), lines shown as code (fenced, also on a list item line, or
+indented) or lines inside HTML comments, and rejects a comment whose extra text is longer than the
 phrase (at least 32 characters are always allowed). `isSignatureComment` also refuses comments
 by `github-actions[bot]`. Ported from `iainmcgin/cla-github-action`.
 
