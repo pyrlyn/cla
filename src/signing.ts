@@ -18,14 +18,42 @@ const MIN_EXTRA_TEXT_ALLOWANCE = 32;
 const QUOTE_LINE = "\0";
 
 /**
- * Opening code fence: up to 3 spaces, then 3+ backticks or tildes. A fence can
- * also start on a list item line (`- ```` or `1. ````); group 1 is that list
- * prefix, whose width the closing fence may be indented by (plus 3 spaces).
+ * One list item marker with its spaces. A fence can also start on a list item
+ * line (`- ```` or `1. ````); the closing fence may then be indented by the
+ * width of those markers plus 3 spaces.
  */
-const FENCE = /^((?: {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})*) {0,3}(`{3,}|~{3,})(.*)$/;
+const LIST_MARKER = /^ {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4}/;
 
-/** Closing code fence candidate: indentation, 3+ backticks or tildes, rest of line. */
-const FENCE_CLOSE = /^( *)(`{3,}|~{3,})(.*)$/;
+/** A code fence on a line: where its marker starts, the marker, and the rest of the line. */
+interface FenceLine {
+  marker: string;
+  rest: string;
+}
+
+/**
+ * Reads a code fence that starts at `from` after at most `maxSpaces` spaces:
+ * 3+ backticks or tildes. Scanned by hand so long runs never backtrack.
+ */
+function readFence(line: string, from: number, maxSpaces: number): FenceLine | null {
+  let start = from;
+  while (line[start] === " ") start++;
+  if (start - from > maxSpaces) return null;
+  const char = line[start];
+  if (char !== "`" && char !== "~") return null;
+  let end = start;
+  while (line[end] === char) end++;
+  if (end - start < 3) return null;
+  return { marker: line.slice(start, end), rest: line.slice(end) };
+}
+
+/** Width of the list item markers a line starts with (0 if none). */
+function listPrefixWidth(line: string): number {
+  let width = 0;
+  for (let m = LIST_MARKER.exec(line); m; m = LIST_MARKER.exec(line.slice(width))) {
+    width += m[0].length;
+  }
+  return width;
+}
 
 /** Indented code block line: 4+ columns of spaces, or a tab within the first 4 columns. */
 const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
@@ -43,11 +71,10 @@ function visibleLines(commentBody: string): string[] {
   let paragraphOpen = false;
   for (const raw of commentBody.split(/\r?\n/)) {
     if (fence !== null) {
-      const close = FENCE_CLOSE.exec(raw);
-      const marker = close?.[2] ?? "";
-      const longEnough = marker.length >= fence.length && (close?.[3] ?? "").trim() === "";
-      const indentOk = (close?.[1] ?? "").length <= fenceIndent + 3;
-      if (marker[0] === fence[0] && longEnough && indentOk) {
+      const closing = readFence(raw, 0, fenceIndent + 3);
+      const marker = closing?.marker ?? "";
+      const longEnough = marker.length >= fence.length && (closing?.rest ?? "").trim() === "";
+      if (marker[0] === fence[0] && longEnough) {
         fence = null;
       }
       out.push("");
@@ -55,12 +82,12 @@ function visibleLines(commentBody: string): string[] {
       continue;
     }
     if (!inComment) {
-      const open = FENCE.exec(raw);
-      const marker = open?.[2] ?? "";
+      const prefix = listPrefixWidth(raw);
+      const opening = readFence(raw, prefix, 3);
       // A backtick fence's info string cannot contain a backtick.
-      if (open && !(marker[0] === "`" && (open[3] ?? "").includes("`"))) {
-        fence = marker;
-        fenceIndent = (open[1] ?? "").length;
+      if (opening && !(opening.marker[0] === "`" && opening.rest.includes("`"))) {
+        fence = opening.marker;
+        fenceIndent = prefix;
         out.push("");
         paragraphOpen = false;
         continue;
