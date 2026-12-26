@@ -72,6 +72,9 @@ describe("commentContainsSignature", () => {
       ["phrase as a tab-indented code block", `Ask:\n\n\t${CLA}`],
       ["phrase inside a multi-line HTML comment", `<!--\n${CLA}\n-->`],
       ["phrase on a line that is an HTML comment", `<!-- ${CLA} -->`],
+      ["phrase inside a fence opened on a list item line", `- ${fence}\n  ${CLA}\n  ${fence}`],
+      ["phrase inside a fence opened on a numbered item line", `1. ${fence}\n   ${CLA}\n   ${fence}`],
+      ["phrase as a code block indented by spaces and a tab", `Ask:\n\n  \t${CLA}`],
     ])("rejects %s", (_name, body) => {
       expect(commentContainsSignature(body, CLA)).toBe(false);
     });
@@ -80,6 +83,7 @@ describe("commentContainsSignature", () => {
       expect(commentContainsSignature(`${fence}\nexample\n${fence}\n${CLA}`, CLA)).toBe(true);
       expect(commentContainsSignature(`<!-- note -->\n${CLA}`, CLA)).toBe(true);
       expect(commentContainsSignature(`  ${CLA}`, CLA)).toBe(true);
+      expect(commentContainsSignature(`- ${fence}\n  x\n  ${fence}\n\n${CLA}`, CLA)).toBe(true);
     });
   });
 

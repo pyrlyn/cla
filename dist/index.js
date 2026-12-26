@@ -26440,18 +26440,37 @@ ${renderTable(model)}
 var SIGN_PHRASE = "I have read the CLA Document and I hereby sign the CLA";
 var MIN_EXTRA_TEXT_ALLOWANCE = 32;
 var QUOTE_LINE = "\0";
-var FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-var INDENTED_CODE = /^(?: {4}|\t)/;
+var LIST_MARKER = /^ {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4}/;
+function readFence(line, from, maxSpaces) {
+  let start = from;
+  while (line[start] === " ") start++;
+  if (start - from > maxSpaces) return null;
+  const char = line[start];
+  if (char !== "`" && char !== "~") return null;
+  let end = start;
+  while (line[end] === char) end++;
+  if (end - start < 3) return null;
+  return { marker: line.slice(start, end), rest: line.slice(end) };
+}
+function listPrefixWidth(line) {
+  let width = 0;
+  for (let m = LIST_MARKER.exec(line); m; m = LIST_MARKER.exec(line.slice(width))) {
+    width += m[0].length;
+  }
+  return width;
+}
+var INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
 function visibleLines(commentBody) {
   const out = [];
   let fence = null;
+  let fenceIndent = 0;
   let inComment = false;
   let paragraphOpen = false;
   for (const raw of commentBody.split(/\r?\n/)) {
     if (fence !== null) {
-      const close = FENCE.exec(raw);
-      const marker = close?.[1] ?? "";
-      const longEnough = marker.length >= fence.length && (close?.[2] ?? "").trim() === "";
+      const closing = readFence(raw, 0, fenceIndent + 3);
+      const marker = closing?.marker ?? "";
+      const longEnough = marker.length >= fence.length && (closing?.rest ?? "").trim() === "";
       if (marker[0] === fence[0] && longEnough) {
         fence = null;
       }
@@ -26460,10 +26479,11 @@ function visibleLines(commentBody) {
       continue;
     }
     if (!inComment) {
-      const open2 = FENCE.exec(raw);
-      const marker = open2?.[1] ?? "";
-      if (open2 && !(marker[0] === "`" && (open2[2] ?? "").includes("`"))) {
-        fence = marker;
+      const prefix = listPrefixWidth(raw);
+      const opening = readFence(raw, prefix, 3);
+      if (opening && !(opening.marker[0] === "`" && opening.rest.includes("`"))) {
+        fence = opening.marker;
+        fenceIndent = prefix;
         out.push("");
         paragraphOpen = false;
         continue;
