@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>pyrlyn/.github:renovate-config"],
+  "extends": ["local>pyrlyn/.github:renovate-config", "local>pyrlyn/ci:renovate-cue"],
   "packageRules": [
     {
       "description": "Keep the typescript package on the 6.x API alias; typescript-eslint still needs that API until TypeScript 7.1",
