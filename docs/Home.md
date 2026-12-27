@@ -33,3 +33,7 @@ requests. This note is the map of the vault.
 - [AGENTS.md](../AGENTS.md): working rules for this repository.
 - [brand/README.md](../brand/README.md): the logo files.
 - [NOTICE](../NOTICE) and [LICENSE](../LICENSE): Apache-2.0 and attribution of ported code.
+
+## Reviews
+
+- [[2026-12-27-review-notes|Review notes (Dec 27)]]: remarks from the third review pass.
