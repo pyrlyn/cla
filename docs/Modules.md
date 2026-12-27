@@ -72,7 +72,8 @@ by `github-actions[bot]`. Ported from `iainmcgin/cla-github-action`.
 
 [`src/store.ts`](../src/store.ts) reads and writes the signatures file through the contents API.
 It exports the `Signature` interface, `readSignatures` (a missing file is an empty list) and
-`appendSignatures` (append-only, retried up to five times on HTTP 409). The file is validated on
+`appendSignatures` (append-only, retried up to five times on HTTP 409, or on HTTP 422 when another
+run created the file first). The file is validated on
 every read; storage failures are mapped to `ClaCheckError`. The file format is in
 [[Usage#Signatures file]].
 

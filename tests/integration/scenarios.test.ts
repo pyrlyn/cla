@@ -194,7 +194,7 @@ describe("pull request check", () => {
     );
   });
 
-  it("keeps both signatures when two writes race", async () => {
+  it("keeps both signatures when two runs create the file at once", async () => {
     const fake = new FakeGithub();
     fake.commits = [aliceCommit()];
     fake.comments = [
@@ -226,6 +226,43 @@ describe("pull request check", () => {
     const file = saved(fake);
     expect(file.signatures.map((entry) => entry.user)).toEqual(["bob", "alice"]);
     expect(file.signatures[0]).toEqual(bob);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("keeps the other writer's signature when an update races", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.comments = [
+      {
+        id: 9,
+        body: PHRASE,
+        created_at: "2026-10-02T08:00:00Z",
+        html_url: "https://github.com/pyrlyn/cox/pull/12#issuecomment-9",
+        user: { login: "alice", id: 10 },
+      },
+    ];
+    const signature = (user: string, id: number) => ({
+      user,
+      user_id: id,
+      cla_version: "1.0",
+      document_sha256: SHA256,
+      signed_at: "2026-10-01T07:00:00Z",
+      comment_id: id,
+      comment_url: `https://github.com/pyrlyn/ketch/pull/4#issuecomment-${id}`,
+      repository: "pyrlyn/ketch",
+      repository_id: 8,
+      pull_request: 4,
+    });
+    const carol = signature("carol", 3);
+    const bob = signature("bob", 2);
+    fake.file = { sha: "old-sha", text: JSON.stringify({ schema: 1, signatures: [carol] }) };
+    fake.raceFile = JSON.stringify({ schema: 1, signatures: [carol, bob] });
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    const file = saved(fake);
+    expect(file.signatures.map((entry) => entry.user)).toEqual(["carol", "bob", "alice"]);
+    expect(fake.statuses[0]).toEqual(expect.objectContaining({ state: "success" }));
     expect(process.exitCode).toBeUndefined();
   });
 

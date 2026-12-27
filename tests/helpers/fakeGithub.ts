@@ -147,8 +147,13 @@ export class FakeGithub {
         const text = Buffer.from(body.content, "base64").toString("utf8");
         if (this.raceFile && !this.raced) {
           this.raced = true;
+          const create = body.sha === undefined;
           this.file = { sha: "race-sha", text: this.raceFile };
-          return HttpResponse.json({ message: "sha conflict" }, { status: 409 });
+          // As GitHub answers: a create that another writer beat is 422 ("sha" wasn't
+          // supplied), an update with a stale sha is 409.
+          return create
+            ? HttpResponse.json({ message: 'Invalid request.\n\n"sha" wasn\'t supplied.' }, { status: 422 })
+            : HttpResponse.json({ message: "sha conflict" }, { status: 409 });
         }
         this.file = { sha: this.raced ? "after-race" : "written-sha", text };
         this.puts.push(text);
