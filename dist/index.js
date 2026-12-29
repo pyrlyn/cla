@@ -26571,6 +26571,11 @@ function parseFile(text) {
 function emptyRepository(error2) {
   return httpStatus(error2) === 409 && /empty/i.test(errorText(error2));
 }
+function lostRace(error2, sha) {
+  const status = httpStatus(error2);
+  if (status === 409) return !emptyRepository(error2);
+  return status === 422 && sha === null;
+}
 function mapStoreError(error2) {
   if (error2 instanceof ClaCheckError) return error2;
   if (emptyRepository(error2)) {
@@ -26633,7 +26638,7 @@ async function appendSignatures(octokit, config, additions) {
       });
       return next.signatures;
     } catch (error2) {
-      if (httpStatus(error2) === 409 && !emptyRepository(error2)) {
+      if (lostRace(error2, current.sha)) {
         last = error2;
         continue;
       }

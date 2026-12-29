@@ -69,6 +69,16 @@ function emptyRepository(error: unknown): boolean {
   return httpStatus(error) === 409 && /empty/i.test(errorText(error));
 }
 
+/**
+ * Another writer changed the file first. An update with a stale sha answers 409; a create
+ * (no sha) answers 422 when another run has just created the file.
+ */
+function lostRace(error: unknown, sha: string | null): boolean {
+  const status = httpStatus(error);
+  if (status === 409) return !emptyRepository(error);
+  return status === 422 && sha === null;
+}
+
 function mapStoreError(error: unknown): Error {
   if (error instanceof ClaCheckError) return error;
   if (emptyRepository(error)) {
@@ -115,7 +125,7 @@ function keyOf(signature: Signature): string {
 }
 
 /**
- * Append-only. On 409 another writer won the sha, so re-read and keep their
+ * Append-only. When another writer won the race, re-read and keep their
  * entries. Old objects are concatenated, never rebuilt.
  */
 export async function appendSignatures(
@@ -147,7 +157,7 @@ export async function appendSignatures(
       });
       return next.signatures;
     } catch (error) {
-      if (httpStatus(error) === 409 && !emptyRepository(error)) {
+      if (lostRace(error, current.sha)) {
         last = error;
         continue;
       }
