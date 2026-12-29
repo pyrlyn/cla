@@ -13,9 +13,9 @@ tags:
 | --- | --- | --- |
 | Node.js | 24 | `mise.toml`; `package.json` requires `>=24`; `action.yml` runs on `node24` |
 | npm | bundled with Node.js | Lockfile `package-lock.json` |
-| jactionlint | 2.6.0 | `mise.toml` (`github:jdx/jactionlint`) |
+| arbitre | 2.6.0 | `mise.toml` (`github:jdx/arbitre`) |
 | hk | 2.15.0 | `mise.toml` |
-| shellcheck | 0.11.0 | `mise.toml`; jactionlint uses it for `run:` scripts |
+| shellcheck | 0.11.0 | `mise.toml`; arbitre uses it for `run:` scripts |
 
 `mise.toml` notes why Node is pinned to 24: on Node 26 msw adds about half a second per request
 and the integration scenarios time out. The npm packages and their purposes are listed in
@@ -44,13 +44,13 @@ npm run build
 
 ## Workflow lint
 
-jactionlint checks the workflows, `action.yml` and `dependabot.yml`.
-[`.github/jactionlint.yaml`](../.github/jactionlint.yaml) applies the default profile and the
-baseline `.github/jactionlint-baseline.json`. [`hk.pkl`](../hk.pkl) runs it as a pre-push hook.
+arbitre checks the workflows, `action.yml` and `dependabot.yml`.
+[`.github/arbitre.yaml`](../.github/arbitre.yaml) applies the default profile and the
+baseline `.github/arbitre-baseline.json`. [`hk.pkl`](../hk.pkl) runs it as a pre-push hook.
 
 ```bash
-mise x -- jactionlint                  # lint workflows, composite actions, dependabot.yml
-mise x -- jactionlint --baseline-write # refresh the baseline after fixing findings
+mise x -- arbitre                  # lint workflows, composite actions, dependabot.yml
+mise x -- arbitre --baseline-write # refresh the baseline after fixing findings
 mise x -- hk install --mise            # install the pre-push hook once per clone
 ```
 
