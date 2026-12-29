@@ -13,7 +13,7 @@ tags:
 | --- | --- | --- |
 | Node.js | 24 | `mise.toml`; `package.json` requires `>=24`; `action.yml` runs on `node24` |
 | npm | bundled with Node.js | Lockfile `package-lock.json` |
-| arbitre | 2.6.0 | `mise.toml` (`github:jdx/arbitre`) |
+| arbitre | 3.2.0 | `mise.toml` (`github:jdx/arbitre`) |
 | hk | 2.15.0 | `mise.toml` |
 | shellcheck | 0.11.0 | `mise.toml`; arbitre uses it for `run:` scripts |
 
