@@ -1,5 +1,5 @@
 import type { Config } from "./config.js";
-import { ClaCheckError, errorText, httpStatus } from "./errors.js";
+import { ClaCheckError, errorText, httpStatus, lookupFailed } from "./errors.js";
 import type { Github } from "./github.js";
 
 export interface Signature {
@@ -79,22 +79,35 @@ function lostRace(error: unknown, sha: string | null): boolean {
   return status === 422 && sha === null;
 }
 
-function mapStoreError(error: unknown): Error {
-  if (error instanceof ClaCheckError) return error;
+function mapStoreError(error: unknown): ClaCheckError {
   if (emptyRepository(error)) {
     return new ClaCheckError(
       "CLA check could not read signatures (empty repository). Maintainers: see the run log.",
       errorText(error),
     );
   }
-  const status = httpStatus(error);
-  if (status === 401 || status === 403 || status === 404) {
-    return new ClaCheckError(
-      `CLA check could not read signatures (HTTP ${status}). Maintainers: see the run log.`,
-      errorText(error),
+  return lookupFailed("read signatures", error);
+}
+
+/**
+ * GitHub answers 404 for a missing file, but also for a repository that the token cannot see and
+ * for a wrong repository or branch name. Only the first one means that nobody has signed yet.
+ */
+async function assertBranchReadable(octokit: Github, config: Config): Promise<void> {
+  try {
+    await octokit.rest.repos.getBranch({
+      owner: config.signaturesOwner,
+      repo: config.signaturesRepo,
+      branch: config.signaturesBranch,
+    });
+  } catch (error) {
+    if (httpStatus(error) !== 404) throw mapStoreError(error);
+    throw new ClaCheckError(
+      "CLA check could not read signatures (repository or branch not found). Maintainers: see the run log.",
+      "the signatures repository or its branch was not found: check that cla-token can read the repository, " +
+        "and the signatures-repository and signatures-branch inputs",
     );
   }
-  return error instanceof Error ? error : new Error(errorText(error));
 }
 
 export async function readSignatures(
@@ -115,7 +128,10 @@ export async function readSignatures(
     return { sha: data.sha, signatures: parseFile(text).signatures };
   } catch (error) {
     if (error instanceof ClaCheckError) throw error;
-    if (httpStatus(error) === 404) return { sha: null, signatures: [] };
+    if (httpStatus(error) === 404) {
+      await assertBranchReadable(octokit, config);
+      return { sha: null, signatures: [] };
+    }
     throw mapStoreError(error);
   }
 }

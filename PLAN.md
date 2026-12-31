@@ -452,25 +452,15 @@ Findings from a code audit on 2026-10-07. No `T` ids existed before this section
 
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
-| T1 | todo | P2 | 2 | 0% | |
 | T2 | todo | P2 | 1 | 0% | |
-| T3 | todo | P2 | 2 | 0% | |
 | T5 | todo | P3 | 2 | 0% | |
 | T6 | todo | P3 | 1 | 0% | |
 | T7 | todo | P2 | 2 | 0% | |
 | T8 | todo | P2 | 1 | 0% | |
 
-### T1. A 404 on the signatures file is misreported as "signature missing"
-
-`src/store.ts:106-110` turns every HTTP 404 into "file missing". An expired or mis-scoped `cla-token`, or a typo in `signatures-repository`, also yields 404 (private repo invisible to the token), so an unsigned contributor sees `failure: "CLA 1.0 signature missing"` instead of an `error` status about unreadable storage. Done means: a 404 first verifies the repository itself is readable, or the run reports an error status when storage readability was never confirmed.
-
 ### T2. Sticky comment is only found when authored by a Bot account
 
 `src/check.ts:209-211` requires `comment.user?.type === "Bot"`, but `github-token` accepts a fine-grained PAT (`action.yml:10-13`) whose comments are authored by a `User` — `find` never matches and every run posts a duplicate comment with its own `target_url`. Done means: the author is matched against the token's authenticated login (`users.getAuthenticated()`).
-
-### T3. Transient API failures crash the job with no status; co-author lookups are uncached N+1
-
-`src/people.ts:168-174` and `src/allowlist.ts:55-58` tolerate only 404 — a rate-limit 403 or persistent 5xx after retries throws, and `src/check.ts:59-66` converts only `ClaCheckError` into the promised `error` status; anything else is a red job with no status at all. Legacy `login@users.noreply.github.com` trailers also trigger one uncached `GET /users/{login}` per trailer per commit (`people.ts:195-206`). Done means: resolution failures produce the error status, and resolved logins are cached per run.
 
 ### T5. Dead code and unreachable paths
 

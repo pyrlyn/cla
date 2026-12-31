@@ -21673,6 +21673,15 @@ var ClaCheckError = class extends Error {
     this.description = description.length <= 140 ? description : `${description.slice(0, 139)}\u2026`;
   }
 };
+function lookupFailed(action, error2, detail) {
+  if (error2 instanceof ClaCheckError) return error2;
+  const status = httpStatus(error2);
+  const reason = status === void 0 ? "" : ` (HTTP ${status})`;
+  return new ClaCheckError(
+    `CLA check could not ${action}${reason}. Maintainers: see the run log.`,
+    detail ? `${detail}: ${errorText(error2)}` : errorText(error2)
+  );
+}
 function httpStatus(error2) {
   if (typeof error2 === "object" && error2 !== null && "status" in error2) {
     const status = error2.status;
@@ -21724,7 +21733,7 @@ async function resolveAllowlistIds(octokit, patterns) {
       ids.set(key, data.id);
     } catch (error2) {
       if (httpStatus(error2) === 404) continue;
-      throw new Error(`could not resolve allowlist bot ${pattern.login}: ${errorText(error2)}`);
+      throw lookupFailed("look up an allowlisted bot", error2, `could not resolve allowlist bot ${pattern.login}`);
     }
   }
   return ids;
@@ -26068,7 +26077,7 @@ async function checkMembership(octokit, org, login, mode) {
     if (mode === "public" && status === 404) return "unverified";
     if (mode === "token" && status === 404) return "not_member";
     if (status === 403 || status === 401) return "unverified";
-    throw new Error(`membership check for ${login} failed: ${errorText(error2)}`);
+    throw lookupFailed("read organization membership", error2, `membership check for ${login} failed`);
   }
 }
 function membershipCache(octokit, org, mode) {
@@ -26092,7 +26101,7 @@ async function checkRepositoryAccess(octokit, owner, repo, login) {
     const status = httpStatus(error2);
     if (status === 404) return "no_access";
     if (status === 403 || status === 401) return "unverified";
-    throw new Error(`repository access check for ${login} failed: ${errorText(error2)}`);
+    throw lookupFailed("read repository access", error2, `repository access check for ${login} failed`);
   }
 }
 function accessCache(octokit, owner, repo) {
@@ -26223,23 +26232,35 @@ function actorFrom(actor) {
     ...typeof id === "number" ? { id } : {}
   };
 }
-async function resolveCoAuthor(octokit, co) {
+function accountLookup(octokit) {
+  const cache = /* @__PURE__ */ new Map();
+  return async (login) => {
+    const key = login.toLowerCase();
+    const hit = cache.get(key);
+    if (hit !== void 0) return hit;
+    let account = null;
+    try {
+      const { data } = await octokit.rest.users.getByUsername({ username: login });
+      account = { login: data.login, id: data.id };
+    } catch (error2) {
+      if (httpStatus(error2) !== 404) {
+        throw lookupFailed("look up a co-author", error2, `could not resolve co-author ${login}`);
+      }
+    }
+    cache.set(key, account);
+    return account;
+  };
+}
+async function resolveCoAuthor(accountOf, co) {
   if (co.noreplyId && co.noreplyLogin) {
     return { name: co.name, email: co.email, login: co.noreplyLogin, id: co.noreplyId };
   }
-  if (co.noreplyLogin) {
-    try {
-      const { data } = await octokit.rest.users.getByUsername({ username: co.noreplyLogin });
-      return { name: co.name, email: co.email, login: data.login, id: data.id };
-    } catch (error2) {
-      if (httpStatus(error2) === 404) return { name: co.name, email: co.email };
-      throw new Error(`could not resolve co-author ${co.noreplyLogin}: ${errorText(error2)}`);
-    }
-  }
-  return { name: co.name, email: co.email };
+  const account = co.noreplyLogin ? await accountOf(co.noreplyLogin) : null;
+  return { name: co.name, email: co.email, ...account };
 }
 async function fetchPeople(octokit, args) {
   const commits = [];
+  const accountOf = accountLookup(octokit);
   let cursor = null;
   for (let page = 1; page <= 100; page++) {
     const response = await octokit.graphql(COMMITS_QUERY, {
@@ -26255,7 +26276,7 @@ async function fetchPeople(octokit, args) {
       if (!commit) continue;
       const parsed = parseCoAuthors(commit.message ?? "");
       const coAuthors = [];
-      for (const co of parsed) coAuthors.push(await resolveCoAuthor(octokit, co));
+      for (const co of parsed) coAuthors.push(await resolveCoAuthor(accountOf, co));
       commits.push({
         author: actorFrom(commit.author),
         committer: actorFrom(commit.committer),
@@ -26388,7 +26409,7 @@ function renderComment(model) {
   if (model.error) {
     return `${MARKER}
 
-The CLA check could not read signatures. Maintainers: see the run log.
+${model.error}
 `;
   }
   if (isCovered(model)) {
@@ -26577,21 +26598,28 @@ function lostRace(error2, sha) {
   return status === 422 && sha === null;
 }
 function mapStoreError(error2) {
-  if (error2 instanceof ClaCheckError) return error2;
   if (emptyRepository(error2)) {
     return new ClaCheckError(
       "CLA check could not read signatures (empty repository). Maintainers: see the run log.",
       errorText(error2)
     );
   }
-  const status = httpStatus(error2);
-  if (status === 401 || status === 403 || status === 404) {
-    return new ClaCheckError(
-      `CLA check could not read signatures (HTTP ${status}). Maintainers: see the run log.`,
-      errorText(error2)
+  return lookupFailed("read signatures", error2);
+}
+async function assertBranchReadable(octokit, config) {
+  try {
+    await octokit.rest.repos.getBranch({
+      owner: config.signaturesOwner,
+      repo: config.signaturesRepo,
+      branch: config.signaturesBranch
+    });
+  } catch (error2) {
+    if (httpStatus(error2) !== 404) throw mapStoreError(error2);
+    throw new ClaCheckError(
+      "CLA check could not read signatures (repository or branch not found). Maintainers: see the run log.",
+      "the signatures repository or its branch was not found: check that cla-token can read the repository, and the signatures-repository and signatures-branch inputs"
     );
   }
-  return error2 instanceof Error ? error2 : new Error(errorText(error2));
 }
 async function readSignatures(octokit, config) {
   try {
@@ -26608,7 +26636,10 @@ async function readSignatures(octokit, config) {
     return { sha: data.sha, signatures: parseFile(text).signatures };
   } catch (error2) {
     if (error2 instanceof ClaCheckError) throw error2;
-    if (httpStatus(error2) === 404) return { sha: null, signatures: [] };
+    if (httpStatus(error2) === 404) {
+      await assertBranchReadable(octokit, config);
+      return { sha: null, signatures: [] };
+    }
     throw mapStoreError(error2);
   }
 }
@@ -26683,9 +26714,13 @@ async function evaluate(config, ref, gh, cla) {
     repo: ref.repo,
     number: ref.number,
     opener: ref.opener
+  }).catch((error2) => {
+    throw lookupFailed("read the pull request commits", error2);
   });
   const current = await readSignatures(cla, config);
-  const comments = await listComments(gh, ref);
+  const comments = await listComments(gh, ref).catch((error2) => {
+    throw lookupFailed("read the pull request comments", error2);
+  });
   const additions = signaturesFromComments(comments, people, current.signatures, config, ref);
   const signatures = additions.length > 0 ? await appendSignatures(cla, config, additions) : current.signatures;
   const org = config.org ?? (ref.ownerIsOrganization ? ref.owner : null);
@@ -26793,7 +26828,13 @@ function errorModel(config, description) {
 }
 async function publish(gh, ref, config, model) {
   const body = renderComment(model);
-  const commentUrl = await upsertComment(gh, ref, body);
+  let commentUrl;
+  let commentError;
+  try {
+    commentUrl = await upsertComment(gh, ref, body);
+  } catch (error2) {
+    commentError = error2;
+  }
   const status = renderStatus(model);
   await gh.rest.repos.createCommitStatus({
     owner: ref.owner,
@@ -26809,6 +26850,7 @@ async function publish(gh, ref, config, model) {
   setOutput("missing", JSON.stringify(missingLogins(model)));
   if (process.env.GITHUB_STEP_SUMMARY) await summary.addRaw(renderSummary(model)).write();
   info(status.description);
+  if (commentError !== void 0) throw commentError;
 }
 async function upsertComment(gh, ref, body) {
   const comments = await gh.paginate(gh.rest.issues.listComments, {

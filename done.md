@@ -27,3 +27,13 @@ Validation: the shared pipeline jactionlint command failed before the fixes and 
 On the creator's word: in any repository, members of the organization that owns it, people with access to it (collaborators, team members, admins, the owner of a user-owned repository) merge without a signature; everyone else signs. `org` now defaults to the repository owner, and the new `collaborators-pass` input (default `true`) reads `GET /repos/{owner}/{repo}/collaborators/{user}` with `github-token`. Access also satisfies the opener guard. A 401/403 on either lookup is unverified, never a pass.
 
 Validation: `npm test` (100 tests, including unit tests for the access check and scenarios for a collaborator, the owning organization, an outside co-author next to a collaborator, a collaborator opening bot commits, `collaborators-pass: false`, a 403, and a user-owned repository), typecheck, lint, and a rebuilt `dist/index.js`.
+
+### T1. A 404 on the signatures file is misreported as "signature missing"
+
+GitHub answers 404 for a missing file and also for a repository that the token cannot see, or a wrong repository or branch name, so an unsigned contributor saw "signature missing" when the storage was unreadable. After a 404 on the file `src/store.ts` now asks for the branch. A readable branch without the file still means that nobody has signed; anything else is an `error` status, "repository or branch not found".
+
+### T3. Transient API failures crash the job with no status; co-author lookups are uncached N+1
+
+Every GitHub request that the decision needs goes through `lookupFailed` in `src/errors.ts` when it fails, so the pull request gets an `error` status that names the request. The pull request comment shows the same text. When only the comment cannot be read or written, the status is set first and then the job fails. Co-author logins are looked up once per run, and a login that does not exist is remembered too.
+
+Validation of T1 and T3: 7 new scenarios fail without the change in `src/`; `npm test` (124 tests), typecheck, lint, and a rebuilt `dist/index.js`.

@@ -140,7 +140,7 @@ export function renderTable(model: ReportModel): string {
 
 export function renderComment(model: ReportModel): string {
   if (model.error) {
-    return `${MARKER}\n\nThe CLA check could not read signatures. Maintainers: see the run log.\n`;
+    return `${MARKER}\n\n${model.error}\n`;
   }
   if (isCovered(model)) {
     return `${MARKER}\n\nAll contributors are covered by the pyrlyn CLA (version ${model.version}).\n`;

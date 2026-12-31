@@ -3,7 +3,7 @@ import * as core from "@actions/core";
 import { isAllowlisted, resolveAllowlistIds } from "./allowlist.js";
 import type { Config } from "./config.js";
 import { classifyPeople, impersonatedOpener } from "./coverage.js";
-import { ClaCheckError } from "./errors.js";
+import { ClaCheckError, lookupFailed } from "./errors.js";
 import type { Github } from "./github.js";
 import { githubClient } from "./github.js";
 import { accessCache, membershipCache, type AccessState, type MemberState } from "./membership.js";
@@ -74,9 +74,13 @@ async function evaluate(config: Config, ref: PullRef, gh: Github, cla: Github): 
     repo: ref.repo,
     number: ref.number,
     opener: ref.opener,
+  }).catch((error: unknown) => {
+    throw lookupFailed("read the pull request commits", error);
   });
   const current = await readSignatures(cla, config);
-  const comments = await listComments(gh, ref);
+  const comments = await listComments(gh, ref).catch((error: unknown) => {
+    throw lookupFailed("read the pull request comments", error);
+  });
   const additions = signaturesFromComments(comments, people, current.signatures, config, ref);
   const signatures =
     additions.length > 0 ? await appendSignatures(cla, config, additions) : current.signatures;
@@ -204,7 +208,14 @@ function errorModel(config: Config, description: string): ReportModel {
 
 async function publish(gh: Github, ref: PullRef, config: Config, model: ReportModel): Promise<void> {
   const body = renderComment(model);
-  const commentUrl = await upsertComment(gh, ref, body);
+  let commentUrl: string | undefined;
+  let commentError: unknown;
+  try {
+    commentUrl = await upsertComment(gh, ref, body);
+  } catch (error) {
+    // The decision is the status, so it is set first. The job still fails below.
+    commentError = error;
+  }
   const status = renderStatus(model);
   await gh.rest.repos.createCommitStatus({
     owner: ref.owner,
@@ -220,6 +231,7 @@ async function publish(gh: Github, ref: PullRef, config: Config, model: ReportMo
   core.setOutput("missing", JSON.stringify(missingLogins(model)));
   if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(renderSummary(model)).write();
   core.info(status.description);
+  if (commentError !== undefined) throw commentError;
 }
 
 async function upsertComment(gh: Github, ref: PullRef, body: string): Promise<string | undefined> {
