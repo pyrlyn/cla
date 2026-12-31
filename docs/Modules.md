@@ -36,7 +36,7 @@ Depends on: `allowlist`, `errors`, `signing`, `version`.
 `PullRef` (owner, repository, number, head sha, opener, repository id, whether the owner is an
 organization), runs `evaluate` and then `publish`. `evaluate` collects people, reads and appends
 signatures, runs the membership and access lookups, and builds the `ReportModel`. `publish`
-upserts the sticky comment, creates the commit status, sets the outputs and writes the step
+upserts the sticky comment (found by its marker and the account of `github-token`), creates the commit status, sets the outputs and writes the step
 summary. A `ClaCheckError` is published as an error report instead of failing the job.
 
 Depends on: `allowlist`, `coverage`, `errors`, `github`, `membership`, `people`, `report`,

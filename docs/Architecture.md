@@ -103,9 +103,11 @@ flowchart TD
   the file is read again and the new entries are appended to what the other writer stored, up to
   five attempts. A file whose `schema` is not `1`, or with an entry that lacks a field, is
   refused rather than rewritten.
-- **Only a bot's comment is the sticky comment.** The report starts with the hidden marker
-  `<!-- pyrlyn-cla -->`, but the action edits a comment only when its author is a bot, because
-  anyone can paste the marker.
+- **Only its own comment is the sticky comment.** The report starts with the hidden marker
+  `<!-- pyrlyn-cla -->`, but the action edits a comment only when its author is the account of
+  `github-token`, because anyone can paste the marker and another bot can quote the report. The
+  account is the `viewer` of the GraphQL API, which also answers for the job token and app tokens.
+  After a change to a token of another account the next run posts a new comment.
 - **The report cannot be forged through commit data.** An unknown email is rendered inside a
   `<code>` element with every character outside `a-zA-Z0-9@.+-` written as a numeric entity.
 - **A signature is a short comment of its own.** Quoted lines do not count, and a comment much

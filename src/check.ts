@@ -222,6 +222,15 @@ async function publish(gh: Github, ref: PullRef, config: Config, model: ReportMo
   core.info(status.description);
 }
 
+/**
+ * The account that comments with this token. GraphQL answers for every kind of token, while
+ * `GET /user` refuses the job token and GitHub App tokens.
+ */
+async function tokenLogin(gh: Github): Promise<string> {
+  const { viewer } = await gh.graphql<{ viewer: { login: string } }>("query { viewer { login } }");
+  return viewer.login;
+}
+
 async function upsertComment(gh: Github, ref: PullRef, body: string): Promise<string | undefined> {
   const comments = await gh.paginate(gh.rest.issues.listComments, {
     owner: ref.owner,
@@ -229,11 +238,11 @@ async function upsertComment(gh: Github, ref: PullRef, body: string): Promise<st
     issue_number: ref.number,
     per_page: 100,
   });
-  // Only a bot's comment is ours: anyone can paste the marker into a comment
-  // of their own, and the check must not edit it or link the status to it.
-  const existing = comments.find(
-    (comment) => comment.user?.type === "Bot" && (comment.body ?? "").includes(MARKER),
-  );
+  // Only a comment of our own account is ours: anyone can paste the marker into a comment, and
+  // another bot can quote the report. The check must not edit those or link the status to them.
+  const marked = comments.filter((comment) => (comment.body ?? "").includes(MARKER));
+  const login = marked.length > 0 ? await tokenLogin(gh) : null;
+  const existing = marked.find((comment) => comment.user?.login === login);
   if (existing) {
     if ((existing.body ?? "") !== body) {
       await gh.rest.issues.updateComment({

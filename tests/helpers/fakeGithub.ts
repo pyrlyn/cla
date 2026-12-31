@@ -66,11 +66,16 @@ export class FakeGithub {
   private nextComment = 500;
   headSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   opener = { login: "alice", id: 10 };
+  /** The account of github-token. */
+  account = { login: "github-actions[bot]", id: 41898282, type: "Bot" };
 
   handlers = (): HttpHandler[] => {
     return [
       http.post("https://api.github.com/graphql", async ({ request }) => {
-        const body = (await request.json()) as { variables?: { cursor?: string | null } };
+        const body = (await request.json()) as { query?: string; variables?: { cursor?: string | null } };
+        if (body.query?.includes("viewer")) {
+          return HttpResponse.json({ data: { viewer: { login: this.account.login } } });
+        }
         this.graphqlCalls += 1;
         const start = body.variables?.cursor ? Number(body.variables.cursor) : 0;
         const slice = this.commits.slice(start, start + this.pageSize);
@@ -107,7 +112,7 @@ export class FakeGithub {
           body: body.body,
           created_at: "2026-10-03T12:00:00Z",
           html_url: `https://github.com/pyrlyn/cox/pull/${issue}#issuecomment-${id}`,
-          user: { login: "github-actions[bot]", id: 41898282, type: "Bot" },
+          user: this.account,
         };
         this.comments.push(comment);
         this.created.push(body.body);
