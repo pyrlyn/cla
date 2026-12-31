@@ -2,7 +2,7 @@
 
 | Program | How to install | Why here | Source |
 | --- | --- | --- | --- |
-| node | mise (`mise.toml` pins 24, the `node24` action runtime CI uses) | Run the action, tests, and the bundle | https://nodejs.org/ |
+| node | mise (`mise.toml` pins 26; the action runs on `node24`, and CI runs the tests on both) | Run the action, tests, and the bundle | https://nodejs.org/ |
 | npm | bundled with node | Install packages and run CI | https://github.com/npm/cli |
 | arbitre | mise (`mise.toml` pins `github:jdx/arbitre` 3.2.0) | Lint the workflows, `action.yml` and `dependabot.yml` (the pre-push hook and `mise x -- arbitre`); CI lints through pyrlyn/ci's `lint.yml` | https://github.com/jdx/arbitre |
 | hk | mise (`mise.toml` pins 2.5.0) | Runs arbitre as a pre-push hook (`hk.pkl`) | https://github.com/jdx/hk |

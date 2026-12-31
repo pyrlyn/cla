@@ -11,14 +11,14 @@ tags:
 
 | Tool | Version | Source |
 | --- | --- | --- |
-| Node.js | 24 | `mise.toml`; `package.json` requires `>=24`; `action.yml` runs on `node24` |
+| Node.js | 26 | `mise.toml`; `package.json` requires `>=24`; `action.yml` runs on `node24` |
 | npm | bundled with Node.js | Lockfile `package-lock.json` |
 | arbitre | 3.2.0 | `mise.toml` (`github:jdx/arbitre`) |
 | hk | 2.15.0 | `mise.toml` |
 | shellcheck | 0.11.0 | `mise.toml`; arbitre uses it for `run:` scripts |
 
-`mise.toml` notes why Node is pinned to 24: on Node 26 msw adds about half a second per request
-and the integration scenarios time out. The npm packages and their purposes are listed in
+GitHub runs the action on Node 24, while the local version and the other CI jobs follow the current
+major version. CI therefore runs the tests on both. The npm packages and their purposes are listed in
 [toolchain.md](../toolchain.md).
 
 ## Commands
@@ -61,11 +61,13 @@ pull request: when it is opened, reopened or marked ready for review. Drafts and
 nothing. Comment `/ci` or `run ci` on the pull request to run it for the last commit
 ([`ci-command.yml`](../.github/workflows/ci-command.yml)); this needs write access.
 
-Each job runs `npm ci --ignore-scripts` on Node 26. A failed job stops the rest. The order is:
+Each job runs `npm ci --ignore-scripts`, on Node 26 unless noted. A failed job stops the rest. The
+order is:
 
 1. `lint`: `npm run lint` and `npm run typecheck`; `dist`: `npm run build` and
    `git diff --exit-code -- dist`, which fails when the committed bundle differs from the build
-2. `test`: `npm test` (skipped when the `SKIP_CI_TESTS` variable is `true`)
+2. `test`: `npm test` on Node 24, the runtime of the action, and on Node 26 (skipped when the
+   `SKIP_CI_TESTS` variable is `true`)
 
 ## Release
 
