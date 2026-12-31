@@ -26563,8 +26563,11 @@ function parseFile(text) {
   if (schema !== 1 || !Array.isArray(signatures)) {
     throw invalid("signatures file schema is not 1; refusing to rewrite it");
   }
-  for (const entry of signatures) {
+  for (const [index, entry] of signatures.entries()) {
     if (!isSignature(entry)) throw invalid("a signature entry is missing required fields");
+    if (!isVersion(entry.cla_version)) {
+      throw invalid(`signature entry ${index + 1} has a malformed cla_version; expected a dotted number such as 1.0`);
+    }
   }
   return { schema: 1, signatures };
 }
@@ -26593,6 +26596,14 @@ function mapStoreError(error2) {
   }
   return error2 instanceof Error ? error2 : new Error(errorText(error2));
 }
+async function readBlob(octokit, config, sha) {
+  const { data } = await octokit.rest.git.getBlob({
+    owner: config.signaturesOwner,
+    repo: config.signaturesRepo,
+    file_sha: sha
+  });
+  return data.content;
+}
 async function readSignatures(octokit, config) {
   try {
     const { data } = await octokit.rest.repos.getContent({
@@ -26604,7 +26615,8 @@ async function readSignatures(octokit, config) {
     if (Array.isArray(data) || !("content" in data) || typeof data.content !== "string" || typeof data.sha !== "string") {
       throw invalid("signatures path is not a file");
     }
-    const text = Buffer.from(data.content.replace(/\n/g, ""), "base64").toString("utf8");
+    const content = "encoding" in data && data.encoding === "none" ? await readBlob(octokit, config, data.sha) : data.content;
+    const text = Buffer.from(content.replace(/\n/g, ""), "base64").toString("utf8");
     return { sha: data.sha, signatures: parseFile(text).signatures };
   } catch (error2) {
     if (error2 instanceof ClaCheckError) throw error2;

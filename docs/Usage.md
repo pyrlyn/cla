@@ -126,7 +126,7 @@ signatures repository has the message `cla: record signature for <login>` or
 | --- | --- |
 | `user` | Login at the time of signing |
 | `user_id` | Numeric GitHub user id; with `cla_version` it identifies the signature |
-| `cla_version` | Value of `cla-version` |
+| `cla_version` | Value of `cla-version`; a file with an entry that is not a dotted number is refused |
 | `document_sha256` | Value of `document-sha256` |
 | `signed_at` | Creation time of the signing comment |
 | `comment_id`, `comment_url` | The signing comment |

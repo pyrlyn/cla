@@ -16,6 +16,12 @@ Execution plan: add adversarial report tests for Markdown table separators, back
 
 Validation: the adversarial email test failed before the fix; all 89 tests, typecheck, lint and bundle build pass after it. Unknown email text is encoded inside a code element, preserving a single table cell without allowing Markdown or HTML injection. Regenerated dist/index.js. No new dependency.
 
+### T6. Validate `cla_version` on read, and read a file over 1 MB
+
+The first half of T6 and a finding of the Dec 27 review. `parseFile` in `src/store.ts` now refuses an entry whose `cla_version` is not a dotted number; the run log gives the position of the entry, not its content, because the file is private. For a file over 1 MB the contents API answers `encoding: "none"` with an empty `content`, so the action reads the blob with the same sha.
+
+Validation: 5 new scenarios fail without the change in `src/store.ts`; `npm test` (120 tests), typecheck, lint, and a rebuilt `dist/index.js`. The answers of both endpoints were compared with GitHub for a file of 1.1 MB.
+
 ### T9. Restore workflow lint compliance
 
 Execution plan: reproduce jactionlint failures, add per-ref concurrency and bounded jobs, disable checkout credential persistence, and configure Dependabot cooldowns. Re-run the exact shared CI lint command and application tests. Reuse existing workflow patterns and tools; no dependency versions change.

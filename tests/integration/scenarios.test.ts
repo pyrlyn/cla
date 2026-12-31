@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FakeGithub } from "../helpers/fakeGithub.js";
 import { PHRASE, SHA256, aliceCommit, opened, outputs, runEvent, setInputs } from "../helpers/run.js";
@@ -264,6 +264,80 @@ describe("pull request check", () => {
     expect(file.signatures.map((entry) => entry.user)).toEqual(["carol", "bob", "alice"]);
     expect(fake.statuses[0]).toEqual(expect.objectContaining({ state: "success" }));
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it("reads and extends a signatures file over 1 MB", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit(), { author: { login: "bob", id: 20 }, committer: null }];
+    fake.comments = [
+      {
+        id: 9,
+        body: PHRASE,
+        created_at: "2026-10-02T08:00:00Z",
+        html_url: "https://github.com/pyrlyn/cox/pull/12#issuecomment-9",
+        user: { login: "alice", id: 10 },
+      },
+    ];
+    const signatures = Array.from({ length: 4000 }, (_, index) => ({
+      user: index === 3999 ? "bob" : `user-${index}`,
+      user_id: index === 3999 ? 20 : 100_000 + index,
+      cla_version: "1.0",
+      document_sha256: SHA256,
+      signed_at: "2026-10-01T07:00:00Z",
+      comment_id: index + 1,
+      comment_url: `https://github.com/pyrlyn/ketch/pull/4#issuecomment-${index + 1}`,
+      repository: "pyrlyn/ketch",
+      repository_id: 8,
+      pull_request: 4,
+    }));
+    fake.file = { sha: "big-sha", text: JSON.stringify({ schema: 1, signatures }, null, 2) };
+    expect(fake.file.text.length).toBeGreaterThan(1024 * 1024);
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]).toEqual(
+      expect.objectContaining({
+        state: "success",
+        description: "All 2 contributors covered (2 signed CLA 1.0)",
+      }),
+    );
+    expect(saved(fake).signatures).toEqual([...signatures, expect.objectContaining({ user: "alice" })]);
+  });
+
+  it.each(["", "1.x", "v1.0", "1.0 "])("refuses a signatures file with the version %j", async (version) => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    const entry = {
+      user: "alice",
+      user_id: 10,
+      cla_version: "1.0",
+      document_sha256: SHA256,
+      signed_at: "2026-10-01T00:00:00Z",
+      comment_id: 3,
+      comment_url: "https://github.com/pyrlyn/cox/pull/1#issuecomment-3",
+      repository: "pyrlyn/cox",
+      repository_id: 4242,
+      pull_request: 1,
+    };
+    const text = JSON.stringify({ schema: 1, signatures: [entry, { ...entry, cla_version: version }] });
+    fake.file = { sha: "s1", text };
+    use(fake);
+    setInputs();
+    const log = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await runEvent("pull_request_target", opened());
+    const lines = log.mock.calls.map(([line]) => String(line)).join("");
+    log.mockRestore();
+    expect(lines).toContain(
+      "::error::signature entry 2 has a malformed cla_version; expected a dotted number such as 1.0",
+    );
+    expect(fake.statuses[0]).toEqual(
+      expect.objectContaining({
+        state: "error",
+        description: "CLA check could not read signatures (invalid file). Maintainers: see the run log.",
+      }),
+    );
+    expect(fake.puts).toEqual([]);
+    expect(fake.file?.text).toBe(text);
   });
 
   it("passes an organization member without a signature", async () => {

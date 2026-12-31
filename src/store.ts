@@ -1,6 +1,7 @@
 import type { Config } from "./config.js";
 import { ClaCheckError, errorText, httpStatus } from "./errors.js";
 import type { Github } from "./github.js";
+import { isVersion } from "./version.js";
 
 export interface Signature {
   user: string;
@@ -59,8 +60,12 @@ function parseFile(text: string): SignatureFile {
   if (schema !== 1 || !Array.isArray(signatures)) {
     throw invalid("signatures file schema is not 1; refusing to rewrite it");
   }
-  for (const entry of signatures) {
+  for (const [index, entry] of signatures.entries()) {
     if (!isSignature(entry)) throw invalid("a signature entry is missing required fields");
+    if (!isVersion(entry.cla_version)) {
+      // The position only: the file is private and the run log may be public.
+      throw invalid(`signature entry ${index + 1} has a malformed cla_version; expected a dotted number such as 1.0`);
+    }
   }
   return { schema: 1, signatures };
 }
@@ -97,6 +102,19 @@ function mapStoreError(error: unknown): Error {
   return error instanceof Error ? error : new Error(errorText(error));
 }
 
+/**
+ * The contents API answers a file over 1 MB with an empty `content` and `encoding: "none"`. The blob
+ * with the same sha has the whole file, up to the 100 MB that GitHub accepts for a file.
+ */
+async function readBlob(octokit: Github, config: Config, sha: string): Promise<string> {
+  const { data } = await octokit.rest.git.getBlob({
+    owner: config.signaturesOwner,
+    repo: config.signaturesRepo,
+    file_sha: sha,
+  });
+  return data.content;
+}
+
 export async function readSignatures(
   octokit: Github,
   config: Config,
@@ -111,7 +129,9 @@ export async function readSignatures(
     if (Array.isArray(data) || !("content" in data) || typeof data.content !== "string" || typeof data.sha !== "string") {
       throw invalid("signatures path is not a file");
     }
-    const text = Buffer.from(data.content.replace(/\n/g, ""), "base64").toString("utf8");
+    const content =
+      "encoding" in data && data.encoding === "none" ? await readBlob(octokit, config, data.sha) : data.content;
+    const text = Buffer.from(content.replace(/\n/g, ""), "base64").toString("utf8");
     return { sha: data.sha, signatures: parseFile(text).signatures };
   } catch (error) {
     if (error instanceof ClaCheckError) throw error;
