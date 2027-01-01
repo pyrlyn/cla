@@ -84,13 +84,15 @@ workflows: ci: {
 			needs:             ["workflows", "lint", "dist"]
 			"runs-on":         "ubuntu-latest"
 			"timeout-minutes": 15
+			// Node 24 is the runtime of the action (`using: node24` in action.yml), 26 the version in mise.toml.
+			strategy: matrix: node: [24, 26]
 			steps: [{
 				uses: shared.#Actions.checkout.ref
 				with: "persist-credentials": false
 			}, {
 				uses: shared.#Actions.setupNode.ref
 				with: {
-					"node-version": 26
+					"node-version": "${{ matrix.node }}"
 					cache:          "npm"
 				}
 			}, {
