@@ -64,10 +64,12 @@ flowchart TD
 3. **People.** `fetchPeople` pages through the pull request commits with a GraphQL query, 100 per
    page, up to 100 pages. For each commit it takes the author, the committer (unless it is
    `web-flow`, id 19864447) and the `Co-authored-by` trailers. A trailer with a
-   `users.noreply.github.com` address is resolved to an account; any other trailer email, and an
+   `users.noreply.github.com` address is resolved to an account, one request per login for the whole
+   run; any other trailer email, and an
    author email with no linked account, becomes an "unknown email" person. People are
    deduplicated by numeric id and carry the roles `opener`, `author`, `committer`, `coauthor`.
-4. **Signatures.** `readSignatures` loads the signatures file. The action then lists the pull
+4. **Signatures.** `readSignatures` loads the signatures file. When GitHub answers 404 it asks for the
+   branch too: only a readable branch without the file means that nobody has signed. The action then lists the pull
    request comments, oldest first, and takes as a new signature each comment that matches the
    sign phrase, was written by one of the collected people, and is not already recorded for that
    user id and the current `cla-version`. New signatures are appended with `appendSignatures`.
@@ -81,17 +83,19 @@ flowchart TD
    co-author of any commit, unless the opener is a member or has repository access.
 8. **Report.** `publish` creates or updates the sticky comment, sets the commit status on the
    head commit with the comment as its target URL, sets the outputs, and writes the step summary.
+   When the comment cannot be read or written, the status is still set and then the job fails.
 
 ## Design decisions
 
 - **The decision is a commit status, not the job result.** The status is written on the head
   commit, also from a comment event, so a signature does not need a workflow re-run. A green job
-  with a failing status means someone still has to sign. A red job means the action itself broke
-  and set no status.
+  with a failing status means someone still has to sign. A red job means the action itself broke,
+  usually before it could set a status.
 - **Handled failures become an `error` status.** A missing `cla-token`, an invalid or unreadable
-  signatures file (401, 403, 404 from a write, an empty repository) and five lost write races
-  raise `ClaCheckError`; the job stays green and the status description tells maintainers to
-  read the run log. The private signatures repository is the reason a missing token is never
+  signatures file, a signatures repository or branch that is not found, five lost write races, and any
+  other GitHub request that the decision needs (commits, comments, co-authors, allowlisted bots,
+  membership, access) raise `ClaCheckError`; the job stays green and the status description names the
+  request and tells maintainers to read the run log. The private signatures repository is the reason a missing token is never
   treated as a pass.
 - **Identity is the numeric user id.** Signatures, allowlisted bots and deduplication use the id,
   because a login can be renamed and an email can be pointed at another account.

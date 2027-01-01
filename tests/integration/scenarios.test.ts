@@ -435,6 +435,104 @@ describe("pull request check", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  it("sets an error status when the token cannot see the signatures repository", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.branchHttp = 404;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    const text =
+      "CLA check could not read signatures (repository or branch not found). Maintainers: see the run log.";
+    expect(fake.statuses).toEqual([expect.objectContaining({ state: "error", description: text })]);
+    expect(fake.created[0]).toContain(text);
+    expect(fake.created[0]).not.toContain("@alice");
+    expect(fake.puts).toEqual([]);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("sets an error status when a co-author lookup fails", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [
+      { ...aliceCommit(), message: "feat: pair\n\nCo-authored-by: Bob <bob@users.noreply.github.com>" },
+    ];
+    fake.userHttp = 403;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses).toEqual([
+      expect.objectContaining({
+        state: "error",
+        description: "CLA check could not look up a co-author (HTTP 403). Maintainers: see the run log.",
+      }),
+    ]);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("looks up each co-author once, whatever the number of commits", async () => {
+    const fake = new FakeGithub();
+    const trailers = ["Legacy <legacy@", "Legacy <Legacy@", "Gone <gone@", "Gone <gone@"];
+    fake.commits = trailers.map((trailer) => ({
+      ...aliceCommit(),
+      message: `feat: pair\n\nCo-authored-by: ${trailer}users.noreply.github.com>`,
+    }));
+    fake.pageSize = 1;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.userCalls).toEqual(["legacy", "gone"]);
+    expect(fake.statuses[0]?.description).toBe(
+      "Unknown commit email (not linked to GitHub): 1. See the comment.",
+    );
+  });
+
+  it("sets an error status when an allowlisted bot cannot be looked up", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake.userHttp = 403;
+    use(fake);
+    setInputs({ allowlist: "my-app[bot]" });
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]).toEqual(
+      expect.objectContaining({
+        state: "error",
+        description:
+          "CLA check could not look up an allowlisted bot (HTTP 403). Maintainers: see the run log.",
+      }),
+    );
+  });
+
+  it("sets an error status when the commits cannot be read", async () => {
+    const fake = new FakeGithub();
+    fake.graphqlError = true;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses[0]).toEqual(
+      expect.objectContaining({
+        state: "error",
+        description: "CLA check could not read the pull request commits. Maintainers: see the run log.",
+      }),
+    );
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it.each([
+    ["listed", "commentsHttp", "error"],
+    ["posted", "createHttp", "failure"],
+  ] as const)("sets the status and fails the job when comments cannot be %s", async (_, field, state) => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    fake[field] = 403;
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.statuses).toHaveLength(1);
+    expect(fake.statuses[0]?.state).toBe(state);
+    expect(fake.statuses[0]?.target_url).toBeUndefined();
+    expect(process.exitCode).toBe(1);
+  });
+
   it("sets an error status when the signatures repository is empty", async () => {
     const fake = new FakeGithub();
     fake.commits = [aliceCommit()];

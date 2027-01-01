@@ -1,5 +1,5 @@
 import { parseCoAuthors, type CoAuthor } from "./coAuthors.js";
-import { errorText, httpStatus } from "./errors.js";
+import { httpStatus, lookupFailed } from "./errors.js";
 import type { Github } from "./github.js";
 
 /** GitHub's merge commit committer. Not a person who wrote the change. */
@@ -160,20 +160,38 @@ function actorFrom(actor: GqlActor | null | undefined): Actor | null {
   };
 }
 
-async function resolveCoAuthor(octokit: Github, co: CoAuthor): Promise<ResolvedCoAuthor> {
+type Account = { login: string; id: number };
+
+/** Asks for each login once per run: the same trailer is often on every commit. */
+function accountLookup(octokit: Github): (login: string) => Promise<Account | null> {
+  const cache = new Map<string, Account | null>();
+  return async (login) => {
+    const key = login.toLowerCase();
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    let account: Account | null = null;
+    try {
+      const { data } = await octokit.rest.users.getByUsername({ username: login });
+      account = { login: data.login, id: data.id };
+    } catch (error) {
+      if (httpStatus(error) !== 404) {
+        throw lookupFailed("look up a co-author", error, `could not resolve co-author ${login}`);
+      }
+    }
+    cache.set(key, account);
+    return account;
+  };
+}
+
+async function resolveCoAuthor(
+  accountOf: (login: string) => Promise<Account | null>,
+  co: CoAuthor,
+): Promise<ResolvedCoAuthor> {
   if (co.noreplyId && co.noreplyLogin) {
     return { name: co.name, email: co.email, login: co.noreplyLogin, id: co.noreplyId };
   }
-  if (co.noreplyLogin) {
-    try {
-      const { data } = await octokit.rest.users.getByUsername({ username: co.noreplyLogin });
-      return { name: co.name, email: co.email, login: data.login, id: data.id };
-    } catch (error) {
-      if (httpStatus(error) === 404) return { name: co.name, email: co.email };
-      throw new Error(`could not resolve co-author ${co.noreplyLogin}: ${errorText(error)}`);
-    }
-  }
-  return { name: co.name, email: co.email };
+  const account = co.noreplyLogin ? await accountOf(co.noreplyLogin) : null;
+  return { name: co.name, email: co.email, ...account };
 }
 
 export async function fetchPeople(
@@ -181,6 +199,7 @@ export async function fetchPeople(
   args: { owner: string; repo: string; number: number; opener: { login: string; id: number } },
 ): Promise<Person[]> {
   const commits: CommitInfo[] = [];
+  const accountOf = accountLookup(octokit);
   let cursor: string | null = null;
   // A cursor that never moves would loop the job. 100 pages is 10_000 commits.
   for (let page = 1; page <= 100; page++) {
@@ -197,7 +216,7 @@ export async function fetchPeople(
       if (!commit) continue;
       const parsed = parseCoAuthors(commit.message ?? "");
       const coAuthors: ResolvedCoAuthor[] = [];
-      for (const co of parsed) coAuthors.push(await resolveCoAuthor(octokit, co));
+      for (const co of parsed) coAuthors.push(await resolveCoAuthor(accountOf, co));
       commits.push({
         author: actorFrom(commit.author),
         committer: actorFrom(commit.committer),

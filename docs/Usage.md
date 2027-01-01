@@ -77,7 +77,7 @@ target URL is the sticky comment.
 | --- | --- |
 | `success` | Everyone is covered. The description counts members, collaborators, bots and signers |
 | `failure` | A commit email is not linked to a GitHub account; or the opener is not an author of any commit; or a signature is missing or older than `minimum-version` |
-| `error` | The action could not read or write signatures: no `cla-token`, an HTTP 401, 403 or 404 from the signatures repository, an empty repository, an invalid file, or repeated write conflicts |
+| `error` | The action could not decide. It could not read or write signatures: no `cla-token`, a signatures repository or branch that is not found or not visible to the token, an empty repository, an invalid file, or repeated write conflicts. Or another GitHub request failed: commits, comments, co-authors, allowlisted bots, membership or access |
 
 ## Who is covered
 

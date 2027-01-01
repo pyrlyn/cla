@@ -45,7 +45,8 @@ Depends on: `allowlist`, `coverage`, `errors`, `github`, `membership`, `people`,
 ## people.ts
 
 [`src/people.ts`](../src/people.ts) finds everyone whose work is in the pull request.
-`fetchPeople` runs the paginated GraphQL commits query and resolves `Co-authored-by` trailers;
+`fetchPeople` runs the paginated GraphQL commits query and resolves `Co-authored-by` trailers, asking
+for each login once;
 `collectPeople` merges the opener and the commits into a list of `Person` values, either
 `KnownUser` (login, id, roles) or `UnknownEmail` (email, optional name, roles). `WEB_FLOW_ID` is
 the committer id that is skipped.
@@ -71,7 +72,8 @@ by `github-actions[bot]`. Ported from `iainmcgin/cla-github-action`.
 ## store.ts
 
 [`src/store.ts`](../src/store.ts) reads and writes the signatures file through the contents API.
-It exports the `Signature` interface, `readSignatures` (a missing file is an empty list) and
+It exports the `Signature` interface, `readSignatures` (a missing file is an empty list, but only in a
+branch that the token can read) and
 `appendSignatures` (append-only, retried up to five times on HTTP 409, or on HTTP 422 when another
 run created the file first). The file is validated on
 every read; storage failures are mapped to `ClaCheckError`. The file format is in
@@ -143,7 +145,8 @@ replace it.
 
 [`src/errors.ts`](../src/errors.ts) defines `ConfigError` (bad input, fails the job) and
 `ClaCheckError` (handled failure, reported as an `error` status with a description cut to 140
-characters), plus the helpers `httpStatus` and `errorText`.
+characters), plus the helpers `lookupFailed` (turns a failed GitHub request into a `ClaCheckError`),
+`httpStatus` and `errorText`.
 
 ## Tests
 

@@ -52,6 +52,17 @@ export class FakeGithub {
   file: { sha: string; text: string } | null = null;
   emptyRepo = false;
   contentsStatus: number | null = null;
+  /** Status code to force for the branch of the signatures repository. */
+  branchHttp: number | null = null;
+  /** Status code to force for every users lookup. */
+  userHttp: number | null = null;
+  userCalls: string[] = [];
+  /** Answer the commits query with a GraphQL error. */
+  graphqlError = false;
+  /** Status code to force for listing the pull request comments. */
+  commentsHttp: number | null = null;
+  /** Status code to force for posting a comment. */
+  createHttp: number | null = null;
   pageSize = 100;
   statuses: StatusCall[] = [];
   puts: string[] = [];
@@ -77,6 +88,7 @@ export class FakeGithub {
           return HttpResponse.json({ data: { viewer: { login: this.account.login } } });
         }
         this.graphqlCalls += 1;
+        if (this.graphqlError) return HttpResponse.json({ data: null, errors: [{ message: "Something went wrong" }] });
         const start = body.variables?.cursor ? Number(body.variables.cursor) : 0;
         const slice = this.commits.slice(start, start + this.pageSize);
         const next = start + slice.length;
@@ -102,8 +114,13 @@ export class FakeGithub {
           },
         });
       }),
-      http.get(/\/repos\/pyrlyn\/cox\/issues\/\d+\/comments$/, () => HttpResponse.json(this.comments)),
+      http.get(/\/repos\/pyrlyn\/cox\/issues\/\d+\/comments$/, () =>
+        this.commentsHttp
+          ? HttpResponse.json({ message: "nope" }, { status: this.commentsHttp })
+          : HttpResponse.json(this.comments),
+      ),
       http.post(/\/repos\/pyrlyn\/cox\/issues\/\d+\/comments$/, async ({ request }) => {
+        if (this.createHttp) return HttpResponse.json({ message: "nope" }, { status: this.createHttp });
         const body = (await request.json()) as { body: string };
         const issue = Number(new URL(request.url).pathname.split("/")[5]);
         const id = this.nextComment++;
@@ -147,6 +164,11 @@ export class FakeGithub {
           content: Buffer.from(this.file.text, "utf8").toString("base64"),
         });
       }),
+      http.get(/\/repos\/pyrlyn\/cla-signatures\/branches\/[^/]+$/, () =>
+        this.branchHttp
+          ? HttpResponse.json({ message: "Not Found" }, { status: this.branchHttp })
+          : HttpResponse.json({ name: "main" }),
+      ),
       http.put(/\/repos\/pyrlyn\/cla-signatures\/contents\//, async ({ request }) => {
         const body = (await request.json()) as { content: string; sha?: string };
         const text = Buffer.from(body.content, "base64").toString("utf8");
@@ -202,6 +224,8 @@ export class FakeGithub {
       }),
       http.get(/\/users\/[^/]+$/, ({ request }) => {
         const login = decodeURIComponent(new URL(request.url).pathname.split("/").pop() ?? "");
+        this.userCalls.push(login);
+        if (this.userHttp) return HttpResponse.json({ message: "rate limit" }, { status: this.userHttp });
         if (login === "legacy") return HttpResponse.json({ login: "legacy", id: 77 });
         return HttpResponse.json({ message: "Not Found" }, { status: 404 });
       }),
