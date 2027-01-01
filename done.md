@@ -8,6 +8,12 @@ The action already checks a pull request, stores signatures, posts one comment, 
 
 `npx vitest run` passed 88 tests in 12 files, including `tests/unit/errors.test.ts`, `tests/unit/lock.test.ts`, and the sign-phrase cases in `tests/integration/scenarios.test.ts`. `github.ts` stays untested on its own: the client factory is already used by the membership tests.
 
+### T2. Sticky comment is only found when authored by a Bot account
+
+`upsertComment` in `src/check.ts` took the first comment with the marker whose author was any bot. With a personal token in `github-token` no comment matched and every run posted a new one, and a comment of another bot that quotes the report could be picked. The author is now compared with the account of the token, read with the GraphQL `viewer` query: `users.getAuthenticated()` from the plan does not answer for the job token or a GitHub App token.
+
+Validation: the scenarios for a personal token and for a quoting bot fail without the change in `src/check.ts`; `npm test` (118 tests), typecheck, lint, and a rebuilt `dist/index.js`.
+
 ### T4. Markdown injection into the report via commit author email
 
 Execution plan: add adversarial report tests for Markdown table separators, backticks, HTML and line breaks; encode unknown email text inside a code element in src/report.ts; run all tests, typecheck, lint and regenerate the action bundle. No existing shared escaping helper was found; use built-in string replacement without a new dependency.

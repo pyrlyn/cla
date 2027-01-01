@@ -452,15 +452,11 @@ Findings from a code audit on 2026-10-07. No `T` ids existed before this section
 
 | # | Status | Priority | Complexity | Readiness | Agent |
 | --- | --- | --- | --- | --- | --- |
-| T2 | todo | P2 | 1 | 0% | |
 | T5 | todo | P3 | 2 | 0% | |
 | T6 | todo | P3 | 1 | 0% | |
 | T7 | todo | P2 | 2 | 0% | |
 | T8 | todo | P2 | 1 | 0% | |
 
-### T2. Sticky comment is only found when authored by a Bot account
-
-`src/check.ts:209-211` requires `comment.user?.type === "Bot"`, but `github-token` accepts a fine-grained PAT (`action.yml:10-13`) whose comments are authored by a `User` — `find` never matches and every run posts a duplicate comment with its own `target_url`. Done means: the author is matched against the token's authenticated login (`users.getAuthenticated()`).
 
 ### T5. Dead code and unreachable paths
 

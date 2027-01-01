@@ -1,4 +1,3 @@
-- T2. Sticky comment is only found when authored by a Bot account
 - T5. Dead code and unreachable paths
 - T6. Validate `cla_version` on read; fix `missingLogins` semantics
 - T7. Close the risky-path test gaps

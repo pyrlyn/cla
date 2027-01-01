@@ -114,6 +114,48 @@ describe("pull request check", () => {
     expect(fake.statuses[0]?.target_url).not.toContain("#issuecomment-7");
   });
 
+  it("does not take over another bot's comment that quotes the report", async () => {
+    const fake = new FakeGithub();
+    fake.commits = [aliceCommit()];
+    const quote = "Report of the CLA check:\n<!-- pyrlyn-cla -->\nAll contributors are covered.";
+    fake.comments = [
+      {
+        id: 7,
+        body: quote,
+        created_at: "2026-10-02T00:00:00Z",
+        html_url: "https://github.com/pyrlyn/cox/pull/12#issuecomment-7",
+        user: { login: "digest[bot]", id: 66, type: "Bot" },
+      },
+    ];
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    expect(fake.updated).toEqual([]);
+    expect(fake.created).toHaveLength(1);
+    expect(fake.comments[0]?.body).toBe(quote);
+    expect(fake.statuses[0]?.target_url).not.toContain("#issuecomment-7");
+  });
+
+  it.each([
+    ["the job token", { login: "github-actions[bot]", id: 41898282, type: "Bot" }],
+    ["a personal token", { login: "maintainer", id: 30, type: "User" }],
+  ])("edits its comment on the next run with %s", async (_, account) => {
+    const fake = new FakeGithub();
+    fake.account = account;
+    fake.commits = [aliceCommit()];
+    use(fake);
+    setInputs();
+    await runEvent("pull_request_target", opened());
+    fake.members.add("alice");
+    await runEvent("pull_request_target", { ...opened(), action: "synchronize" });
+    expect(fake.created).toHaveLength(1);
+    expect(fake.updated).toHaveLength(1);
+    expect(fake.comments).toHaveLength(1);
+    expect(fake.comments[0]?.body).toContain("All contributors are covered");
+    expect(fake.statuses.map((status) => status.state)).toEqual(["failure", "success"]);
+    expect(fake.statuses[1]?.target_url).toBe(fake.statuses[0]?.target_url);
+  });
+
   it("does not treat a quoted phrase as a signature", async () => {
     const fake = new FakeGithub();
     fake.commits = [aliceCommit()];

@@ -26852,6 +26852,10 @@ async function publish(gh, ref, config, model) {
   info(status.description);
   if (commentError !== void 0) throw commentError;
 }
+async function tokenLogin(gh) {
+  const { viewer } = await gh.graphql("query { viewer { login } }");
+  return viewer.login;
+}
 async function upsertComment(gh, ref, body) {
   const comments = await gh.paginate(gh.rest.issues.listComments, {
     owner: ref.owner,
@@ -26859,9 +26863,9 @@ async function upsertComment(gh, ref, body) {
     issue_number: ref.number,
     per_page: 100
   });
-  const existing = comments.find(
-    (comment) => comment.user?.type === "Bot" && (comment.body ?? "").includes(MARKER)
-  );
+  const marked = comments.filter((comment) => (comment.body ?? "").includes(MARKER));
+  const login = marked.length > 0 ? await tokenLogin(gh) : null;
+  const existing = marked.find((comment) => comment.user?.login === login);
   if (existing) {
     if ((existing.body ?? "") !== body) {
       await gh.rest.issues.updateComment({
