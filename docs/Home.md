@@ -13,6 +13,7 @@ requests. This note is the map of the vault.
 ## Understand the project
 
 - [[Overview]]: what the action is, who uses it and what works today.
+- [[remaining-work]]: what is left to do, by priority.
 - [[Architecture]]: the run from event to commit status, and the design decisions behind it.
 - [[Modules]]: one section per source file in `src/`, plus the tests.
 
