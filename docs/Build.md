@@ -69,9 +69,10 @@ Each job runs `npm ci --ignore-scripts` on Node 26. A failed job stops the rest.
 
 ## Release
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs when a tag that matches
-`v[0-9]+.[0-9]+.[0-9]+` is pushed. It requires the tagged commit to be an ancestor of
-`origin/main` and then creates a GitHub release with generated notes. The workflow publishes
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs when a tag like
+`v1.2.1` is pushed. It requires the tagged commit to be an ancestor of `origin/main` and the tag to
+be `v` and the version in `package.json`, and then creates a GitHub release with generated notes. A
+tag like `1.2.1` starts the workflow as well, only to fail there with a message. The workflow publishes
 every release as a prerelease titled `<tag> (dev build)`. The release steps for maintainers are
 in the [README](../README.md#release).
 

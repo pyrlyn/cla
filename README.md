@@ -13,7 +13,7 @@ The agreement text lives in `pyrlyn/ci`: [`CLA.md`](https://github.com/pyrlyn/ci
 
 ## Usage
 
-Pin a full commit SHA. The job token reads the pull request, posts one sticky comment, sets the status, and locks the conversation after merge. `cla-token` is a GitHub App token or a fine-grained PAT that can read organization members and read and write `pyrlyn/cla-signatures`.
+Pin the full commit SHA of the newest [release](https://github.com/pyrlyn/cla/releases), not `v1`, which still points at `v1.0.0`. The job token reads the pull request, posts one sticky comment, sets the status, and locks the conversation after merge. `cla-token` is a GitHub App token or a fine-grained PAT that can read organization members and read and write `pyrlyn/cla-signatures`.
 
 ```yaml
 name: cla
@@ -48,7 +48,7 @@ jobs:
           repositories: cla-signatures
           permission-members: read
           permission-contents: write
-      - uses: pyrlyn/cla@<sha> # v1.0.0
+      - uses: pyrlyn/cla@<sha> # v1.2.1
         with:
           cla-token: ${{ steps.app.outputs.token }}
           document-url: https://github.com/pyrlyn/ci/blob/<sha>/CLA.md
@@ -88,7 +88,11 @@ If the opener is not an author or co-author of any commit, the check fails unles
 
 ## Release
 
-Releases are cut from `main` only. Tag a signed annotated `v1.0.0` (and the moving `v1` convenience tag, if you want one). The release workflow publishes the GitHub release when that tag points at `main`.
+Releases are cut from `main` only, and a tag always has the form `v1.2.1`. `1.1.0` and `1.2.0` were made by hand without the `v`; their tags stay, because callers may pin them.
+
+1. In a pull request, set the version with `npm version <version> --no-git-tag-version` and write the same version behind the `uses:` line above. `npm test` fails when they differ.
+2. After the merge, tag the commit: `git tag -s v<version> -m v<version>` and `git push origin v<version>`.
+3. The release workflow checks that the tag is on `main` and names the version in `package.json`, then publishes the GitHub release as a prerelease.
 
 ## Development
 

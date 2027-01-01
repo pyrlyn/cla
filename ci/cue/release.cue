@@ -6,7 +6,8 @@ import (
 
 workflows: release: {
 	name: "release"
-	on: push: tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+	// A tag without the `v` starts the run too, so that it fails here and does not go unnoticed.
+	on: push: tags: ["v[0-9]+.[0-9]+.[0-9]+", "[0-9]+.[0-9]+.[0-9]+"]
 	concurrency: {
 		group:                "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
 		"cancel-in-progress": false
@@ -26,6 +27,16 @@ workflows: release: {
 			run: """
 				git fetch origin main
 				git merge-base --is-ancestor HEAD origin/main
+
+				"""
+		}, {
+			name: "Require the tag to name the version in package.json"
+			run: """
+				expected="v$(jq -r .version package.json)"
+				if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+				  echo "::error::the tag is $GITHUB_REF_NAME, but package.json asks for $expected"
+				  exit 1
+				fi
 
 				"""
 		}, {

@@ -1,6 +1,6 @@
 {
   "name": "pyrlyn-cla",
-  "version": "1.0.0",
+  "version": "1.2.1",
   "private": true,
   "description": "GitHub Action that checks the pyrlyn Contributor License Agreement on pull requests",
   "type": "module",
