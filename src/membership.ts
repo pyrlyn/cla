@@ -1,4 +1,4 @@
-import { errorText, httpStatus } from "./errors.js";
+import { httpStatus, lookupFailed } from "./errors.js";
 import type { Github } from "./github.js";
 
 export type MemberState = "member" | "not_member" | "unverified";
@@ -27,7 +27,7 @@ export async function checkMembership(
     if (mode === "public" && status === 404) return "unverified";
     if (mode === "token" && status === 404) return "not_member";
     if (status === 403 || status === 401) return "unverified";
-    throw new Error(`membership check for ${login} failed: ${errorText(error)}`);
+    throw lookupFailed("read organization membership", error, `membership check for ${login} failed`);
   }
 }
 
@@ -71,7 +71,7 @@ export async function checkRepositoryAccess(
     const status = httpStatus(error);
     if (status === 404) return "no_access";
     if (status === 403 || status === 401) return "unverified";
-    throw new Error(`repository access check for ${login} failed: ${errorText(error)}`);
+    throw lookupFailed("read repository access", error, `repository access check for ${login} failed`);
   }
 }
 

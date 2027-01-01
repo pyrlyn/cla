@@ -1,4 +1,4 @@
-import { ConfigError, errorText, httpStatus } from "./errors.js";
+import { ConfigError, httpStatus, lookupFailed } from "./errors.js";
 import type { Github } from "./github.js";
 
 /**
@@ -54,7 +54,7 @@ export async function resolveAllowlistIds(
       ids.set(key, data.id);
     } catch (error) {
       if (httpStatus(error) === 404) continue;
-      throw new Error(`could not resolve allowlist bot ${pattern.login}: ${errorText(error)}`);
+      throw lookupFailed("look up an allowlisted bot", error, `could not resolve allowlist bot ${pattern.login}`);
     }
   }
   return ids;

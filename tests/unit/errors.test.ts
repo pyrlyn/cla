@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ClaCheckError, ConfigError, errorText, httpStatus } from "../../src/errors.js";
+import { ClaCheckError, ConfigError, errorText, httpStatus, lookupFailed } from "../../src/errors.js";
 
 describe("ClaCheckError", () => {
   it("keeps a short status description and the full message", () => {
@@ -36,6 +36,22 @@ describe("httpStatus", () => {
     expect(httpStatus({ status: "404" })).toBeUndefined();
     expect(httpStatus(null)).toBeUndefined();
     expect(httpStatus("404")).toBeUndefined();
+  });
+});
+
+describe("lookupFailed", () => {
+  it("names the action and the HTTP status, and keeps the reason for the run log", () => {
+    const error = lookupFailed("read signatures", Object.assign(new Error("bad gateway"), { status: 502 }), "store");
+    expect(error.description).toBe("CLA check could not read signatures (HTTP 502). Maintainers: see the run log.");
+    expect(error.message).toBe("store: bad gateway");
+  });
+
+  it("leaves the status out when there is none and keeps an error that is already handled", () => {
+    expect(lookupFailed("read signatures", new Error("no")).description).toBe(
+      "CLA check could not read signatures. Maintainers: see the run log.",
+    );
+    const handled = new ClaCheckError("known");
+    expect(lookupFailed("read signatures", handled)).toBe(handled);
   });
 });
 

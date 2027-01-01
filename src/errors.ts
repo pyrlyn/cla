@@ -16,6 +16,20 @@ export class ClaCheckError extends Error {
   }
 }
 
+/**
+ * A GitHub request that failed after the client's own retries. `action` completes "CLA check could
+ * not …"; the full reason goes to the run log, because the status text is public and short.
+ */
+export function lookupFailed(action: string, error: unknown, detail?: string): ClaCheckError {
+  if (error instanceof ClaCheckError) return error;
+  const status = httpStatus(error);
+  const reason = status === undefined ? "" : ` (HTTP ${status})`;
+  return new ClaCheckError(
+    `CLA check could not ${action}${reason}. Maintainers: see the run log.`,
+    detail ? `${detail}: ${errorText(error)}` : errorText(error),
+  );
+}
+
 export function httpStatus(error: unknown): number | undefined {
   if (typeof error === "object" && error !== null && "status" in error) {
     const status = (error as { status: unknown }).status;
