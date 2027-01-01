@@ -159,9 +159,11 @@ export class FakeGithub {
         if (!this.file) return HttpResponse.json({ message: "Not Found" }, { status: 404 });
         return HttpResponse.json({
           type: "file",
-          encoding: "base64",
+          // As GitHub answers: no content for a file over 1 MB.
+          ...(Buffer.byteLength(this.file.text) > 1024 * 1024
+            ? { encoding: "none", content: "" }
+            : { encoding: "base64", content: Buffer.from(this.file.text, "utf8").toString("base64") }),
           sha: this.file.sha,
-          content: Buffer.from(this.file.text, "utf8").toString("base64"),
         });
       }),
       http.get(/\/repos\/pyrlyn\/cla-signatures\/branches\/[^/]+$/, () =>
@@ -205,6 +207,15 @@ export class FakeGithub {
         const login = decodeURIComponent(new URL(request.url).pathname.split("/").pop() ?? "");
         if (this.members.has(login)) return new HttpResponse(null, { status: 204 });
         return HttpResponse.json({ message: "Not Found" }, { status: 404 });
+      }),
+      http.get(/\/repos\/pyrlyn\/cla-signatures\/git\/blobs\/[^/]+$/, ({ request }) => {
+        const sha = new URL(request.url).pathname.split("/").pop();
+        if (!this.file || sha !== this.file.sha) {
+          return HttpResponse.json({ message: "Not Found" }, { status: 404 });
+        }
+        // GitHub breaks the base64 text into lines.
+        const content = Buffer.from(this.file.text, "utf8").toString("base64").replace(/.{60}/g, "$&\n");
+        return HttpResponse.json({ sha, encoding: "base64", content });
       }),
       http.get(/\/repos\/pyrlyn\/cox\/pulls\/\d+$/, () =>
         HttpResponse.json({

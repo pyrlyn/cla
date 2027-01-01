@@ -1,4 +1,4 @@
 - T5. Dead code and unreachable paths
-- T6. Validate `cla_version` on read; fix `missingLogins` semantics
+- T6. Fix `missingLogins` semantics
 - T7. Close the risky-path test gaps
 - T8. Adopt the workspace task files

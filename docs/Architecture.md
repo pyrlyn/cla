@@ -102,10 +102,14 @@ flowchart TD
 - **Unverified is not a pass.** A 401 or 403 from the membership or the collaborator endpoint
   marks the person "unverified"; they are asked to sign and the comment says the lookup failed.
   After the first such answer the remaining lookups of that kind are skipped for the run.
+- **The signatures file can grow past 1 MB.** The contents API gives no content for such a file, so
+  the action reads the blob with the same sha instead. That works up to the 100 MB that GitHub accepts
+  for a file.
 - **The signatures file is append-only.** A write sends the blob sha it read. On HTTP 409 (a
   stale sha), or HTTP 422 when the run was creating the file and another run created it first,
   the file is read again and the new entries are appended to what the other writer stored, up to
-  five attempts. A file whose `schema` is not `1`, or with an entry that lacks a field, is
+  five attempts. A file whose `schema` is not `1`, or with an entry that lacks a field or
+  has a malformed `cla_version`, is
   refused rather than rewritten.
 - **Only its own comment is the sticky comment.** The report starts with the hidden marker
   `<!-- pyrlyn-cla -->`, but the action edits a comment only when its author is the account of

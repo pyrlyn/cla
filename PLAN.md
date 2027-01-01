@@ -462,9 +462,9 @@ Findings from a code audit on 2026-10-07. No `T` ids existed before this section
 
 `membership.ts:26` (204 inside catch is unreachable), `config.ts:81-82` (`signPhrase === ""` unreachable), `people.ts:213-215` (redundant loop-exit throw), the never-used `"public"` membership mode plus its tests (`check.ts:82` always passes `"token"`), and the duplicated paginated comment listing (`check.ts:152-166` vs `check.ts:200-206`). Done means: each is removed or wired, with one shared pagination helper.
 
-### T6. Validate `cla_version` on read; fix `missingLogins` semantics
+### T6. Fix `missingLogins` semantics
 
-`store.ts:32-47` type-checks entries but not the version format, and `version.ts:15` returns 0 for NaN parts, so a corrupt entry can win `highest(mine)` (`coverage.ts:57-58`) and render "You signed version <garbage>" (display-only; `versionSatisfies` guards the decision). Also `report.ts:30` adds the impersonating opener to the `missing` output though their failure is not a missing signature. Done means: `isVersion` is enforced in `parseFile` and the output semantic is corrected.
+`report.ts:30` adds the impersonating opener to the `missing` output though their failure is not a missing signature. Done means: the output semantic is corrected. The version check on read, the first half of this task, is in [done.md](done.md).
 
 ### T7. Close the risky-path test gaps
 
